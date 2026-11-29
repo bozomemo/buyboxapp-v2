@@ -125,3 +125,46 @@ describe('GET /api/brand-products/[id] — band realism', () => {
     expect((await read()).kind).toBe('insufficient');
   });
 });
+
+describe('GET /api/brand-products/[id] — sellers per unit (11.4)', () => {
+  it('reads the latest look only, judged against the multiplied band, with stock in units', async () => {
+    // Newest look first: 150,00 on a ×2 card is 75,00 a unit, below the 80,00 min. The older look
+    // at 260,00 is not the current offer set and must not appear.
+    await seed([150_00n, 260_00n]);
+    const response = await GET(
+      withCookie(new Request('http://localhost/api/brand-products/bp-1'), cookie),
+      routeContext({ id: 'bp-1' }),
+    );
+    const body = (await response.json()) as {
+      sellerView: { rows: Record<string, unknown>[]; sellers: Record<string, unknown>[]; unreadCardIds: string[] };
+    };
+    expect(body.sellerView.rows).toEqual([
+      {
+        trackedProductId: 'card-1',
+        marketplaceCode: 'trendyol',
+        unitMultiplier: 2,
+        sellerKey: 'trendyol:id:9',
+        sellerName: 'Bayi',
+        isBuybox: true,
+        cardPrice: '15000',
+        priceSource: 'price',
+        unitPrice: '7500',
+        units: 20,
+        status: 'belowMin',
+        basis: 'shelf',
+      },
+    ]);
+    expect(body.sellerView.sellers).toHaveLength(1);
+    expect(body.sellerView.unreadCardIds).toEqual([]);
+  });
+
+  it('names a card nobody has looked at yet as unread', async () => {
+    await seed([]);
+    const response = await GET(
+      withCookie(new Request('http://localhost/api/brand-products/bp-1'), cookie),
+      routeContext({ id: 'bp-1' }),
+    );
+    const body = (await response.json()) as { sellerView: { rows: unknown[]; unreadCardIds: string[] } };
+    expect(body.sellerView).toMatchObject({ rows: [], unreadCardIds: ['card-1'] });
+  });
+});

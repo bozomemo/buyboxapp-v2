@@ -171,6 +171,20 @@ Stock aggregates across cards are also per unit: a seller offering 10 of a ×3 c
 units. This is what makes "kimler bu ürünü kaç stokla satıyor" answerable across every card of a
 product rather than one card at a time.
 
+**Built 2026-11-29** as _Satıcılar (birim başına)_ on the product page (`buildUnitSellerView`,
+`packages/core/src/brand/unit-sellers.ts`). Decisions made while building:
+
+- **Each card's latest stored look** is read. The archive is change-only, so that is the current
+  offer set. A card whose latest look failed, or that was never looked at, is named above the
+  table instead of contributing rows, so an empty table is not read as "nobody sells it".
+- **Every offer gets a verdict from `evaluateBand`**, the alarm's own judge, but only the buybox
+  holder opens a violation (§5.1). The screen says so.
+- **Ordered by unit price exactly**, by cross-multiplying card prices and multipliers. The unit
+  price shown is rounded and display only.
+- **A seller is one per marketplace**: keyed by marketplace and seller id, by name only when the
+  page gave no id. A seller's total stock counts only the stocks the pages showed and is marked
+  _en az_ when one was missing.
+
 ### 2.3 Effective band
 
 | Bound | Rule |

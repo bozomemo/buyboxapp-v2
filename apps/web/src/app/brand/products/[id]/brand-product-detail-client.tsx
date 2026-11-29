@@ -36,6 +36,7 @@ import { formatMoney, formatNumber } from '@/lib/format';
 import { labelOf, MARKETPLACE_LABELS } from '@/lib/labels';
 import { marketplaceProductUrl } from '@/lib/product-url';
 import { BandRealismNote, type BandRealismView } from './band-realism-note';
+import { UnitSellersSection, type UnitSellerViewData } from './unit-sellers-section';
 import { PermissionFieldset } from '@/lib/permissions';
 
 interface Product {
@@ -96,6 +97,7 @@ export function BrandProductDetailClient({ id }: { id: string }) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [realism, setRealism] = useState<BandRealismView | undefined>(undefined);
+  const [sellerView, setSellerView] = useState<UnitSellerViewData | undefined>(undefined);
   const [notice, setNotice] = useState<{ ok: boolean; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -117,6 +119,7 @@ export function BrandProductDetailClient({ id }: { id: string }) {
           cards: Card[];
           suggestions: Suggestion[];
           realism?: BandRealismView;
+          sellerView?: UnitSellerViewData;
         }>;
       })
       .then((d) => {
@@ -124,6 +127,7 @@ export function BrandProductDetailClient({ id }: { id: string }) {
         setCards(d.cards);
         setSuggestions(d.suggestions);
         setRealism(d.realism);
+        setSellerView(d.sellerView);
         setLoadError(null);
       })
       .catch((e: unknown) => setLoadError(e instanceof Error ? e.message : String(e)))
@@ -368,6 +372,11 @@ export function BrandProductDetailClient({ id }: { id: string }) {
           </TableFrame>
         )}
       </Section>
+
+      <UnitSellersSection
+        view={sellerView}
+        cardLabels={new Map(cards.map((card) => [card.trackedProductId, card.label]))}
+      />
 
       <Section id="add-card" title="Kart ekle" card>
         <div className="flex flex-wrap items-end gap-3">

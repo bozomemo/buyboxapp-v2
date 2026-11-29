@@ -105,3 +105,113 @@ describe('product actions', () => {
     vi.unstubAllGlobals();
   });
 });
+
+// Build plan 11.4: every seller across the linked cards, per unit (doc 17 §2.2).
+describe('sellers per unit', () => {
+  const row = (overrides: Record<string, unknown> = {}) => ({
+    trackedProductId: 'tp1',
+    marketplaceCode: 'trendyol',
+    unitMultiplier: 3,
+    sellerKey: 'trendyol:id:1',
+    sellerName: 'Ucuzcu',
+    isBuybox: true,
+    cardPrice: '120000',
+    priceSource: 'price',
+    unitPrice: '40000',
+    units: 30,
+    status: 'belowMin',
+    basis: 'shelf',
+    ...overrides,
+  });
+
+  it('lists each offer with its unit price, unit stock and verdict, and totals the stock', async () => {
+    stubFetch({
+      '/api/brand-products/bp1': {
+        body: {
+          ...detail([card({ unitMultiplier: 3 })]),
+          sellerView: {
+            rows: [row()],
+            sellers: [
+              {
+                sellerKey: 'trendyol:id:1',
+                marketplaceCode: 'trendyol',
+                sellerName: 'Ucuzcu',
+                offerCount: 1,
+                units: 30,
+                unitsPartial: false,
+                holdsBuybox: true,
+                belowMin: true,
+                aboveMax: false,
+              },
+            ],
+            unreadCardIds: [],
+          },
+        },
+      },
+    });
+    render(<BrandProductDetailClient id="bp1" />);
+    expect(await screen.findByText('Ucuzcu')).toBeTruthy();
+    expect(screen.getByText(/1 satıcı · toplam 30 birim stok/)).toBeTruthy();
+    expect(screen.getByText('Min altında')).toBeTruthy();
+    expect(screen.getByText(/× ?3/)).toBeTruthy();
+  });
+
+  it('says a card could not be read rather than that nobody sells', async () => {
+    stubFetch({
+      '/api/brand-products/bp1': {
+        body: { ...detail([card()]), sellerView: { rows: [], sellers: [], unreadCardIds: ['tp1'] } },
+      },
+    });
+    render(<BrandProductDetailClient id="bp1" />);
+    expect(await screen.findByText(/satıcı olmadığı anlamına gelmez/)).toBeTruthy();
+    expect(screen.getByText(/Son bakışı okunamayan/)).toBeTruthy();
+  });
+});
+
+// Trendyol publishes no per-seller stock (api-references §1.6, measured 2026-11-29): unknown, not 0.
+describe('sellers per unit — no stock published', () => {
+  it('says there is no stock information instead of a total of 0', async () => {
+    stubFetch({
+      '/api/brand-products/bp1': {
+        body: {
+          ...detail([card()]),
+          sellerView: {
+            rows: [
+              {
+                trackedProductId: 'tp1',
+                marketplaceCode: 'trendyol',
+                unitMultiplier: 1,
+                sellerKey: 'trendyol:id:1',
+                sellerName: 'Pati Time',
+                isBuybox: true,
+                cardPrice: '56490',
+                priceSource: 'price',
+                unitPrice: '56490',
+                units: null,
+                status: 'inBand',
+                basis: null,
+              },
+            ],
+            sellers: [
+              {
+                sellerKey: 'trendyol:id:1',
+                marketplaceCode: 'trendyol',
+                sellerName: 'Pati Time',
+                offerCount: 1,
+                units: null,
+                unitsPartial: true,
+                holdsBuybox: true,
+                belowMin: false,
+                aboveMax: false,
+              },
+            ],
+            unreadCardIds: [],
+          },
+        },
+      },
+    });
+    render(<BrandProductDetailClient id="bp1" />);
+    expect(await screen.findByText(/stok bilgisi yok/)).toBeTruthy();
+    expect(screen.queryByText(/en az 0/)).toBeNull();
+  });
+});

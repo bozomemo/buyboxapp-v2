@@ -1,12 +1,12 @@
 /**
  * One brand product: what the detail screen reads, edits and deletes (doc 17 §2).
  *
- * The read carries the product, its cards with the tracked product behind each, and the barcode
- * suggestions — three reads the screen would otherwise make in sequence, and it needs all three
- * before it can render anything useful.
+ * The read carries the product, its cards with the tracked product behind each, the barcode
+ * suggestions, and every seller across the cards per unit (11.4) — reads the screen would
+ * otherwise make in sequence, and it needs them all before it can render anything useful.
  */
 import { NextResponse } from 'next/server';
-import { assessBandRealism, scaleToCard, type RealismObservation } from '@buybox/core';
+import { assessBandRealism, buildUnitSellerView, scaleToCard, type RealismObservation } from '@buybox/core';
 import { brandProductsRepo, trackedProductsRepo } from '@buybox/db';
 import { parseBrandProductBody, type BrandProductBody } from '../route';
 import { getAppDb } from '@/lib/server/db';
@@ -47,6 +47,22 @@ async function getHandler(_request: Request, { params }: { params: Promise<{ id:
     )
   ).flat();
   const realism = assessBandRealism(product, realismLooks);
+
+  // _Satıcılar (birim başına)_ (doc 17 §2.2): each card's latest stored look, judged and scaled in
+  // `packages/core`. A change-only archive, so the latest stored look is the current offer set.
+  const latest = await trackedProductsRepo.latestTrackedProductObservationsFor(
+    appDb,
+    cards.map((card) => card.trackedProductId),
+  );
+  const sellerView = buildUnitSellerView(
+    product,
+    cards.map((card) => ({
+      trackedProductId: card.trackedProductId,
+      marketplaceCode: card.marketplaceCode,
+      unitMultiplier: card.unitMultiplier,
+      offers: latest.get(card.trackedProductId) ?? [],
+    })),
+  );
 
   const upperBound = product.maxPrice ?? product.referencePrice;
   return NextResponse.json({
@@ -96,6 +112,35 @@ async function getHandler(_request: Request, { params }: { params: Promise<{ id:
       cardUpperBound: scaleToCard(upperBound, card.unitMultiplier).toString(),
     })),
     suggestions,
+    sellerView: {
+      rows: sellerView.rows.map((row) => ({
+        trackedProductId: row.trackedProductId,
+        marketplaceCode: row.marketplaceCode,
+        unitMultiplier: row.unitMultiplier,
+        sellerKey: row.sellerKey,
+        sellerName: row.sellerName,
+        isBuybox: row.isBuybox,
+        cardPrice: row.cardPrice.toString(),
+        priceSource: row.priceSource,
+        unitPrice: row.unitPriceForDisplay.toString(),
+        units: row.units,
+        status: row.status,
+        basis: row.basis,
+      })),
+      sellers: sellerView.sellers.map((s) => ({
+        sellerKey: s.sellerKey,
+        marketplaceCode: s.marketplaceCode,
+        sellerName: s.sellerName,
+        offerCount: s.offerCount,
+        units: s.unitsKnown ? s.units : null,
+        unitsPartial: s.unitsPartial,
+        holdsBuybox: s.holdsBuybox,
+        belowMin: s.belowMin,
+        aboveMax: s.aboveMax,
+      })),
+      /** Cards whose last look could not be read or never happened: an empty table is not "nobody". */
+      unreadCardIds: [...sellerView.cards].filter(([, state]) => state === 'unread').map(([cardId]) => cardId),
+    },
   });
 }
 

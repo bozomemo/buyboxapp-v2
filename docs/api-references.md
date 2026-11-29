@@ -242,10 +242,10 @@ Trendyol supports webhooks. Prefer them over polling for order events.
 | Full seller list beyond rank 3 | — | ❌ scrape |
 | Real commission/cargo charged | finance settlements | ✅ |
 
-## 1.6 Public product-page data (reporting only) ⚠️ *(shape supplied 2026-08-13)*
+## 1.6 Public product-page data (reporting only) ⚠️ *(shape supplied 2026-08-13; stock re-checked 2026-11-29)*
 
 Used exclusively to build the competitor history required for reporting: seller names,
-ratings, stock and the full seller list. **It must never gate a pricing decision** — if it
+ratings, stock (no longer published per seller — see the 2026-11-29 note below) and the full seller list. **It must never gate a pricing decision** — if it
 fails, repricing continues on official buybox data alone and an alert is raised.
 
 > **Full extraction specification: [`trendyol-merchants-scraping-guide.md`](trendyol-merchants-scraping-guide.md).**
@@ -307,9 +307,21 @@ Structure actually consumed:
 |------|---------|
 | `$.product.id`, `$.product.productCode` | Product page identity |
 | `$.product.merchantListing.merchant` | The **buybox seller's identity** — `id`, `name`, `sellerScore.value` |
-| `$.product.merchantListing.winnerVariant` | The buybox seller's **offer** — `listingId`, `barcode`, `price`, `quantity`, stock flags |
+| `$.product.merchantListing.winnerVariant` | The buybox seller's **offer** — `listingId`, `barcode`, `price`, stock flags (`quantity` gone by 2026-11-29) |
 | `$.product.merchantListing.promotions[]` | Buybox seller's promotions. `hasPromotion` counts only those whose `promotionDiscountType` is not `"Cargo"` (shipping) — **changed 2026-09-25**, when 11,044 of 11,048 archived observations read true because nearly every offer carries a free-shipping campaign. Names are still stored as display text |
 | `$.product.merchantListing.otherMerchants[]` | Competing sellers; each carries `variants[]` with its own `listingId` and `price` |
+
+> **No per-seller stock count any more** *(measured 2026-11-29, two live pages — 757251065 with 6
+> sellers, 266709809 with 27 — through the production Playwright transport, read only)*. Neither
+> `winnerVariant` nor any `otherMerchants[].variants[]` carries `quantity`. What remains is
+> `sellable`, `inStock`, `stockStatus` (always `1` here) and `runningOutQuantity` (`1` or `2`,
+> meaning and unit not stated: plausibly a "running out" threshold, not a count), plus one
+> `socialProofV2.data.listings.<contentId>.<listingId>.availableQuantity` for a single listing.
+> None of these is mapped: `offeredStock` is `null` for every in-stock Trendyol offer and `0` for
+> one marked unsellable, which is what `readOfferedStock` already does. Hepsiburada's listings
+> endpoint (§2.11) still returns `quantity` for every seller (measured the same day on BS1372
+> and HBCV00002GD91J). Any stock figure on a Trendyol card is therefore unknown, and screens say
+> so rather than showing 0.
 
 > **`barcode` on an offer is seller-entered, not the product's GTIN** *(measured 2026-11-03, four
 > live pages of three Acana/Orijen products through the production Playwright transport, read

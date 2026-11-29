@@ -157,6 +157,24 @@ Her satır bu ürüne bağlı bir karttır:
 - **Son bakış**: karta en son ne zaman bakıldığı. **hiç bakılmadı** ise henüz okunmamıştır.
 - **Bağı kaldır**: onay ister. Kartın açık fiyat ihlalleri kapanır; kart takip listesinde kalır.
 
+### Satıcılar (birim başına)
+
+Bağlı bütün kartlardaki satıcıları tek tabloda, birim başına gösterir: bu ürünü kim, kaç adet stokla, birim başına kaça satıyor. Her kartın son bakışı kullanılır. Tablonun üstünde satıcı sayısı ve toplam birim stok yazar.
+
+Satırlar birim fiyata göre ucuzdan pahalıya sıralanır. Sütunlar:
+
+- **Satıcı**: buybox sahibinin yanında küçük **buybox** yazar.
+- **Pazaryeri**
+- **Kart**: satıcının hangi kartta sattığı ve kartın çarpanı (örneğin **×3**).
+- **Kart fiyatı**: satıcının o karttaki fiyatı. Yanında **kuponlu** yazıyorsa pazaryerinin kupon sonrası fiyatıdır.
+- **Birim fiyat***: kart fiyatı ÷ çarpan, kuruşa yuvarlanmış. Yalnızca okumayı kolaylaştırmak içindir.
+- **Birim stok**: satıcının stoğu × çarpan. Üçlü pakette 10 stok 30 birimdir. **—** ise pazaryeri stok göstermemiştir. Trendyol satıcı başına stok yayınlamadığı için Trendyol kartlarında bu sütun **—** olur; stok yalnızca Hepsiburada kartlarından gelir.
+- **Aralık**: **Aralıkta**, **Min altında**, **Max üstünde**. Karar, alarmla aynı kuralla verilir: kart fiyatı, çarpanla çarpılmış sınırla karşılaştırılır. **(kupon)** yazıyorsa yalnızca kupon sonrası fiyat aralığın altındadır.
+
+Yalnızca buybox sahibi alarm açar; diğer satırlar bilgi içindir. Birden çok satıcı varsa altta ikinci bir tablo her satıcının kaç kartta sattığını, toplam birim stoğunu ve durumunu verir. Toplamda **en az** yazıyorsa satıcının bazı kartlarında stok görünmemiştir. Hiçbir kartta stok görünmüyorsa **—**, tablonun üstünde de **stok bilgisi yok** yazar.
+
+Bir kartın son bakışı okunamadıysa ya da karta hiç bakılmadıysa tablonun üstünde sarı bir not o kartın adını verir; o kartın satıcıları tabloda yoktur. Tablo boşsa ve böyle bir not varsa bu, kimsenin satmadığı anlamına gelmez.
+
 ### Kart ekle
 
 1. **Ürün linki** alanına Trendyol veya Hepsiburada ürün sayfasının linkini yapıştırın. Takip listesinde olmayan bir kartsa takibe eklenir.
@@ -192,4 +210,4 @@ Hayır. Kartlar **Takip Edilen Ürünler** listesinde kalır; yalnızca ürünle
 **Yeni Ürün düğmesini göremiyorum.**
 Ürün ekleme ve düzenleme Yönetici ve Fiyat Yöneticisi rollerine açıktır. Bkz. [Roller](/rehber/concepts-roles).
 
-<!-- kaynak: doc 17 §2–§3, §5.3, §8.1; brand roadmap §6.12; apps/web/src/app/brand/products/brand-products-client.tsx, import-panel.tsx, [id]/brand-product-detail-client.tsx, [id]/band-realism-note.tsx; apps/web/src/lib/labels.ts (IMPORT_*); api/brand-products/** permissions -->
+<!-- kaynak: doc 17 §2–§3, §5.3, §8.1; brand roadmap §6.12; apps/web/src/app/brand/products/brand-products-client.tsx, import-panel.tsx, [id]/brand-product-detail-client.tsx, [id]/band-realism-note.tsx, [id]/unit-sellers-section.tsx; apps/web/src/lib/labels.ts (IMPORT_*); api/brand-products/** permissions -->

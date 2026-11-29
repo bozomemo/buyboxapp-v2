@@ -77,6 +77,15 @@ export type { AvailabilityInput, AvailabilityIssue, AvailabilityOffer } from './
 export { classifyAvailability, LOW_STOCK_THRESHOLD } from './brand/availability.js';
 export type { BandRealism, BandRealismKind, RealismObservation } from './brand/band-realism.js';
 export { assessBandRealism, BAND_REALISM_MIN_LOOKS } from './brand/band-realism.js';
+export type {
+  UnitSellerCard,
+  UnitSellerCardState,
+  UnitSellerOffer,
+  UnitSellerRow,
+  UnitSellerSummary,
+  UnitSellerView,
+} from './brand/unit-sellers.js';
+export { buildUnitSellerView } from './brand/unit-sellers.js';
 
 export type {
   AuditFinding,
