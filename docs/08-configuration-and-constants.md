@@ -296,7 +296,9 @@ are `app_settings` rows (doc 05, brand module tables).
 | `BAND_RENOTIFY_QUIET_MS` | 6 h | `packages/jobs` | A seller oscillating around a bound reopens a violation every listings pass (30 min). The violation history records every reopening; the channel stays quiet for a working half-day. |
 | `ALERTS_WEBHOOK_URL` | *(unset)* | env | Webhook for band violations. Separate from `FINDINGS_WEBHOOK_URL` so audit findings and price alarms can go to different channels. A credential in URL form (§13). |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | *(unset)* | env | E-mail channel. Unset disables the channel; deliveries stay pending with the reason shown. |
-| `SMS_PROVIDER` + provider credentials | *(unset)* | env | **Provider not yet chosen** (doc 17 §7). The port and settings exist; the adapter is written for the chosen provider. |
+| `SMS_PROVIDER` | *(unset)* | env | `netgsm` (chosen 2026-11-29), `dev-console` (development only) or unset. Unset disables SMS everywhere. |
+| `NETGSM_USERCODE`, `NETGSM_PASSWORD`, `NETGSM_MSGHEADER` | *(unset)* | env | Required with `SMS_PROVIDER=netgsm`, or the service refuses to start and names the missing ones. Subscriber number, the **API sub-user's** password (a secret, §13), and an approved sender name (api-references §4). |
+| `NETGSM_OTP` | `0` | env | `1` sends verification codes through Netgsm's priority OTP endpoint. Only with the OTP package on the account, or every code fails with `60`. |
 
 ## 15. Authentication constants — **added 2026-09-27**
 

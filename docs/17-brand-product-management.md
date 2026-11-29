@@ -4,7 +4,7 @@ Status: **specified 2026-09-19.** §1 (modules) **built 2026-09-19** (doc 12 11.
 rules, band derivation and PSF migration **built 2026-09-19** (11.2); §2.4's screens — Stok
 (`/brand/products`), the product detail with cards, multipliers, primary and barcode suggestions,
 and _Ürünüme bağla_ + the favourite star on Takip Edilen Ürünler — **built 2026-09-20** (11.4).
-§3 (the Excel import) **built 2026-09-20** (11.3). §4 built 2026-09-20 (11.4, 11.5). §5 (the band alarm) **built 2026-11-12** (11.6). §6 (notifications) **built 2026-11-17** (11.7), SMS provider adapter excepted. §8 (the reseller profit
+§3 (the Excel import) **built 2026-09-20** (11.3). §4 built 2026-09-20 (11.4, 11.5). §5 (the band alarm) **built 2026-11-12** (11.6). §6 (notifications) **built 2026-11-17** (11.7); the SMS adapter (Netgsm) **built 2026-11-29**. §8 (the reseller profit
 estimate) **built 2026-11-04** — numbered after the open items' table, kept last so §7 stays put.
 Build tasks: doc 12 Phase 11.
 
@@ -654,7 +654,7 @@ every row. No official API returning these tiers was found (api-references §1.4
 
 | Item | Blocks | Owner |
 |------|--------|-------|
-| **SMS provider** (e.g. Netgsm, İleti Merkezi) — choice, account, cost per message | the SMS adapter only; the port, settings and digest are built regardless. **Also used for the SMS second factor (doc 18 §5.3, 2026-09-27).** One `SmsSender` port serves both, and whichever of Phase 11.7 and Phase 12 lands first builds it | product owner |
+| ~~**SMS provider**~~ — **decided 2026-11-29: Netgsm**; adapter built the same day (api-references §4). Still open: the customer's account setup (API sub-user, IP allow-list, sender name, optional OTP package) | the SMS adapter only; the port, settings and digest are built regardless. **Also used for the SMS second factor (doc 18 §5.3, 2026-09-27).** One `SmsSender` port serves both, and whichever of Phase 11.7 and Phase 12 lands first builds it | product owner |
 | **Hepsiburada link shapes** — Trendyol's are measured and recorded (api-references §1.6, 2026-09-20); Hepsiburada's are not, because this install has no Hepsiburada data. The `-p-{SKU}` and `-pm-{productId}` forms are handled from §2.11/§2.13's own examples; a campaign or short link may exist that is refused | nothing — an unrecognised link is a reported row, not a wrong import | product owner: send a few real HB links |
 | ~~**`.xlsx` reading library**~~ — **settled 2026-09-20**: `exceljs`, already a dependency for the Excel product source. `readXlsxTable` (`packages/adapters/src/spreadsheet.ts`) returns every cell as text — including a formula's result — so amounts reach the exact parser untouched | — | done |
 | **Empty link cell on re-import = no change** (§3.4) — decided while writing the spec, not in conversation | nothing, confirm or change | product owner |

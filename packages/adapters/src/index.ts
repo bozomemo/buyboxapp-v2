@@ -259,8 +259,9 @@ export { ErpDatabaseProductSource, ErpDatabaseConfigSchema } from './product-sou
 export { ErpApiProductSource, ErpApiConfigSchema } from './product-sources/erp-api.js';
 
 // SMS (doc 18 §5.3, doc 17 §6.1)
-export type { SmsFailure, SmsFailureKind, SmsSender } from './ports/sms.js';
+export type { SmsFailure, SmsFailureKind, SmsSendOptions, SmsSender } from './ports/sms.js';
 export { DevConsoleSmsSender, DisabledSmsSender, SmsConfigurationError, createSmsSender } from './sms/senders.js';
+export { NetgsmSmsSender, netgsmConfigFromEnv, type NetgsmConfig } from './sms/netgsm.js';
 export type {
   ChannelFailure,
   ChannelReadiness,

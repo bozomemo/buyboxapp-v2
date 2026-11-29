@@ -177,7 +177,7 @@ export class SmsChannel implements NotificationChannel {
     let sent = 0;
     const failures: string[] = [];
     for (const number of this.numbers) {
-      const result = await this.sender.send(number, message.shortText);
+      const result = await this.sender.send(number, message.shortText, { purpose: 'notification' });
       if (result.ok) sent += 1;
       else failures.push(result.error.kind);
     }

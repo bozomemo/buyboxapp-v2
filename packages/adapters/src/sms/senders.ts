@@ -7,11 +7,11 @@
  *   the log so a developer can sign in with SMS. **Refused under `NODE_ENV=production`**: the
  *   message holds the code, and logs are shipped to Grafana (doc 16).
  *
- * The real provider adapter joins `createSmsSender` when the product owner picks one, and is
- * tested against recorded response fixtures like every adapter (CLAUDE.md).
+ * - `NetgsmSmsSender` — `SMS_PROVIDER=netgsm` (chosen 2026-11-29), in `netgsm.ts`.
  */
 import { err, ok, type Logger } from '@buybox/shared';
 import type { SmsSender } from '../ports/sms.js';
+import { NetgsmSmsSender, netgsmConfigFromEnv } from './netgsm.js';
 
 export class DisabledSmsSender implements SmsSender {
   readonly name = 'disabled';
@@ -56,7 +56,17 @@ export function createSmsSender(env: NodeJS.ProcessEnv, logger: Logger): SmsSend
     }
     return new DevConsoleSmsSender(logger);
   }
+  if (provider === 'netgsm') {
+    const config = netgsmConfigFromEnv(env);
+    if ('missing' in config) {
+      // Names only — never a value. Refused at boot rather than run with SMS quietly broken.
+      throw new SmsConfigurationError(
+        `SMS_PROVIDER=netgsm needs ${config.missing.join(', ')} in the environment (doc 08 §14, api-references §4).`,
+      );
+    }
+    return new NetgsmSmsSender(config);
+  }
   throw new SmsConfigurationError(
-    `SMS_PROVIDER="${provider}" is not a known provider. Leave it unset until a provider adapter exists (doc 18 §5.3, doc 17 §7).`,
+    `SMS_PROVIDER="${provider}" is not a known provider. Known: netgsm, dev-console, disabled (doc 18 §5.3).`,
   );
 }

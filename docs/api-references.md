@@ -1537,4 +1537,85 @@ sounding one would have reported a live product as gone. Unconfirmed, unmapped.
 | 2026-08-29 | Trendyol | §1.6 — **`net::ERR_ABORTED` characterised and retried.** Reproduced live through the production Playwright transport: ~1 navigation in 6 across one reused page aborts in ~70 ms, non-deterministically (three consecutive fetches of one URL fine; a repeat of another aborted), with the fetches either side returning 200 and full `__envoy__SHARED_PROPS`. Not URL-specific and not a block. One retry added; a second consecutive abort still fails the item | assistant, read-only live fetches; measured while trialling every job on the operator's install |
 | 2026-09-20 | Trendyol | §1.6 — **operator-pasted link shapes**, measured against the live install's 7,309 tracked rows: 7,308 are stored as a relative `/{marka}/{slug}-p-{id}?boutiqueId=…&merchantId=…` path (what the sweep writes), the rest absolute. Query params are never identity | assistant, read-only query against the operator's database; no marketplace request |
 | 2026-09-11 | Trendyol | §1.6 — **the production event log read end to end** (`TrackedProductScrapeFailed`, the operator's own export). Five distinct causes, not one: (1) `page.goto: Page crashed` unbroken from 7 Eylül 17:38 to 8 Eylül 13:28 across the whole tracked catalogue — a crashed renderer the session liveness check could not see, since the browser stays connected and the page stays open, so the poisoned page was handed to every later fetch until the worker restarted; (2) `Timeout 15000ms exceeded`, the most common recurring entry, steady and outside every crash window — the machine, not the marketplace; (3) ten 503s over four days, unretried because only 403 was; (4) one 410 product (`…-p-793542803`) and two 404s, retried hourly for days although the marketplace had said they were gone; (5) singletons — `net::ERR_NETWORK_IO_SUSPENDED` (the Windows box asleep), `net::ERR_NAME_NOT_RESOLVED`, and three `parseFailed: No <script> containing __envoy__SHARED_PROPS` on `/pd/…` URLs, **still open**. Fixed: crash detection and page recycling, 30 s operator-settable timeout, retry on 403/429/502/503/504, and 404/410 deactivating the tracked row | operator's CSV export of the live event log; assistant read the code against it — no live request made |
+| 2026-11-29 | Trendyol | §1.6 — **per-seller `quantity` gone.** Two live pages (`757251065`, 6 sellers; `266709809`, 27) carry no `quantity` on any offer; only `sellable`, `inStock`, `stockStatus`, `runningOutQuantity` (meaning unstated, unmapped) and one `socialProofV2…availableQuantity`. Hepsiburada §2.11 still returns `quantity` for every seller (`BS1372`, `HBCV00002GD91J`) | assistant, read-only live fetches through the production adapters |
+| 2026-11-29 | Netgsm | §4 — REST v2 `send`, `otp` and `msgheader` endpoints, Basic auth (subscriber number + API sub-user password), every documented response and error code, İYS flag, encoding, duplicate filter, OTP package rules | assistant, read from Netgsm's documentation page in a browser (the page renders client-side; a plain fetch returns an empty template). No request sent to the API |
 | 2026-11-25 | Trendyol | §1.6a — **`boutiqueId` defeats `merchantId`.** A production bulk run failed 55 of 195 sellers, 49 as `identityMismatch`, the same 55 on a second run. Live: `p-970664666?boutiqueId=61&merchantId=107975` and `p-2270129?boutiqueId=61&merchantId=725336` both redirect to the bare path and return the buybox holder (107121); the same URLs without `boutiqueId` return 107975 (out of stock, identity present) and 725336 (in stock). `buildUrl` now sends `merchantId` as the only query parameter | operator's production `app_events` / `job_runs`; assistant, four read-only live page loads in a browser |
+
+# 4. SMS provider — Netgsm ✅ *(read from the vendor docs 2026-11-29; not yet called live)*
+
+Chosen by the product owner on 2026-11-29 for both SMS uses: sign-in verification codes (doc 18
+§5.3) and band-alarm digests (doc 17 §6.1). Adapter: `packages/adapters/src/sms/netgsm.ts`,
+behind the `SmsSender` port. Fixtures are Netgsm's own documented sample responses until the
+customer's account is connected; replace them with recorded live answers then.
+
+Docs: <https://www.netgsm.com.tr/dokuman/> — sections _SMS Gönderimi_, _OTP SMS_, _Gönderici Adı
+Sorgulama_. **The page renders client-side**: a plain HTTP fetch returns only a template, so read
+it in a browser.
+
+### Account prerequisites (the customer's Netgsm panel)
+
+| Step | Where | Without it |
+|---|---|---|
+| API access requested | Kullanıcı İşlemleri → API Talep İşlemleri | `30` |
+| A sub-user of type **"API Kullanıcısı"**; its password is `NETGSM_PASSWORD` | Abonelik İşlemleri → Alt Kullanıcı Hesapları | `30` |
+| The server's public IP allowed, if IP restriction is on (re-do after moving to the VPS) | Abonelik İşlemleri → API işlemleri → API için IP Erişimini Sınırla | `30` |
+| An approved sender name (3–11 characters) — `NETGSM_MSGHEADER` | SMS Hizmeti → SMS Ayarları → Başlıklarım | `40` |
+| OTP package — only if `NETGSM_OTP=1` | Netgsm sales | `60` |
+
+### Authentication
+
+HTTP Basic: `username` = subscriber number (`850xxxxxxx`, `NETGSM_USERCODE`), `password` = the API
+sub-user's password. Environment only (doc 08 §14); never logged — a failure's detail carries the
+code and its meaning, never the request.
+
+### `POST https://api.netgsm.com.tr/sms/rest/v2/send` — every message
+
+```json
+{ "msgheader": "BASLIK", "messages": [{ "msg": "…", "no": "5xxxxxxxxx" }],
+  "encoding": "TR", "iysfilter": "0", "appname": "BuyBox" }
+```
+
+- `no`: ten national digits for Turkey (`5xxxxxxxxx`), `00` + country code abroad.
+- `encoding`: `TR` keeps Turkish characters (883-character limit); default `UTF-8` drops them.
+- `iysfilter`: `0` = informational, sent without the İYS check. `11`/`12` = commercial, İYS-checked
+  (individual / merchant). **Codes and alarms are informational; this adapter always sends `0`.**
+  Netgsm puts the responsibility for that classification on the sender.
+- **Duplicate filter:** the same text to the same number within an hour is dropped (reported as
+  _mükerrer_). The alarm digest's SMS text therefore carries the newest opening's time.
+- More than 20 sends to one number in a minute: `85`.
+
+Success `{ "code": "00", "jobid": "…", "description": "queued" }`. `01`/`02` are date corrections,
+only possible on a scheduled send, which this adapter never makes. Errors come as
+`{ "code": "XX", "jobid": null, "description": "…" }`, under HTTP 200 or 406.
+
+### `POST https://api.netgsm.com.tr/sms/rest/v2/otp` — verification codes, when `NETGSM_OTP=1`
+
+```json
+{ "msgheader": "BASLIK", "msg": "code: 1234", "no": "5xxxxxxxxx" }
+```
+
+Priority route, delivered within 3 minutes, outside the İYS, blacklist and duplicate filters.
+One recipient, one SMS length (155 characters with an alphanumeric header), **no Turkish
+characters** (the adapter folds them to ASCII), domestic mobiles only. Needs the OTP package.
+Success `{ "jobid": "…", "code": "00", "description": "success" }`.
+
+### Codes
+
+| Code | Meaning | `SmsFailure.kind` |
+|---|---|---|
+| `00` | Accepted (`jobid` returned) | — |
+| `20` | Message text problem or too long | `provider_error` |
+| `30` | Wrong credentials, no API permission, **or the calling IP is not allowed** | `provider_error` |
+| `40`, `41` | Sender name not defined on the account | `provider_error` |
+| `50`–`52` | Number refused (OTP); on `send`, `50`/`51` are İYS account issues — unreachable with `iysfilter: "0"` | `rejected` |
+| `60` | No OTP package | `provider_error` |
+| `70` | Bad or missing parameter | `provider_error` |
+| `80` | Send limit exceeded | `provider_error` |
+| `85` | More than 20 sends to one number in one minute | `provider_error` |
+| `100` | Netgsm system error | `provider_error` |
+
+### Not used
+
+`GET /sms/rest/v2/msgheader` (lists sender names) could validate `NETGSM_MSGHEADER` at boot; not
+built — a wrong header answers `40` on the first send, which the screens already show. HTTP GET
+sends are not supported by Netgsm at all.

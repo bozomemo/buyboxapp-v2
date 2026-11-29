@@ -1,8 +1,7 @@
 /**
  * The SMS port (docs/18-authentication-and-access.md §5.3, docs/17-brand-product-management.md
  * §6.1). One port for both uses — the second factor and the notification digest — so the
- * provider adapter, written when the product owner chooses a provider (Netgsm, İleti Merkezi,
- * Verimor…), is written once.
+ * provider adapter (Netgsm, chosen 2026-11-29) is written once.
  *
  * A send either returns the provider's own message reference or a failure the caller records.
  * It never throws for a provider refusal: an SMS that did not go is an expected outcome, not an
@@ -24,11 +23,20 @@ export interface SmsFailure {
   readonly detail: string;
 }
 
+/**
+ * What a message is for. A provider may route the two differently — Netgsm sends verification
+ * codes through its priority OTP endpoint when the account has the package. Optional: a sender
+ * that has one route ignores it.
+ */
+export interface SmsSendOptions {
+  readonly purpose: 'verificationCode' | 'notification';
+}
+
 export interface SmsSender {
   /** `disabled`, `dev-console`, or the provider's name. */
   readonly name: string;
   /** False only for the disabled sender. What decides whether SMS is offered at all. */
   readonly available: boolean;
   /** `to` is E.164 (`+905…`); `text` is sent as written. */
-  send(to: string, text: string): Promise<Result<{ readonly providerRef: string | null }, SmsFailure>>;
+  send(to: string, text: string, options?: SmsSendOptions): Promise<Result<{ readonly providerRef: string | null }, SmsFailure>>;
 }

@@ -12,7 +12,13 @@ describe('createSmsSender (doc 18 §5.3)', () => {
     { name: 'explicitly disabled', env: { SMS_PROVIDER: 'disabled' }, expected: 'disabled' },
     { name: 'dev-console in development', env: { SMS_PROVIDER: 'dev-console', NODE_ENV: 'development' }, expected: 'dev-console' },
     { name: 'dev-console in production is refused', env: { SMS_PROVIDER: 'dev-console', NODE_ENV: 'production' }, expected: SmsConfigurationError },
-    { name: 'an unknown provider is refused, not ignored', env: { SMS_PROVIDER: 'netgsm' }, expected: SmsConfigurationError },
+    { name: 'an unknown provider is refused, not ignored', env: { SMS_PROVIDER: 'verimor' }, expected: SmsConfigurationError },
+    { name: 'netgsm without its credentials is refused at boot', env: { SMS_PROVIDER: 'netgsm' }, expected: SmsConfigurationError },
+    {
+      name: 'netgsm with all three settings',
+      env: { SMS_PROVIDER: 'netgsm', NETGSM_USERCODE: '8500000000', NETGSM_PASSWORD: 'p', NETGSM_MSGHEADER: 'BASLIK' },
+      expected: 'netgsm',
+    },
   ];
   it.each(cases)('$name', ({ env, expected }) => {
     if (typeof expected === 'string') expect(createSmsSender(env, logger).name).toBe(expected);

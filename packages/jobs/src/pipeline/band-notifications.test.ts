@@ -1,7 +1,7 @@
 import type { bandViolationsRepo } from '@buybox/db';
 import { describe, expect, it } from 'vitest';
 import { parseNotificationRecipients } from '../notify-config.js';
-import { formatBandViolationMessage, formatLira } from './band-notifications.js';
+import { formatBandViolationMessage, formatLira, istanbulClock } from './band-notifications.js';
 
 function violation(i: number, overrides: Partial<bandViolationsRepo.BandViolationListRow> = {}) {
   return {
@@ -41,13 +41,23 @@ describe('formatLira', () => {
   });
 });
 
+describe('istanbulClock', () => {
+  it.each([
+    { at: Date.UTC(2026, 10, 29, 11, 5), expected: '14:05' },
+    { at: Date.UTC(2026, 10, 29, 21, 30), expected: '00:30' },
+  ])('$expected', ({ at, expected }) => {
+    expect(istanbulClock(at)).toBe(expected);
+  });
+});
+
 describe('formatBandViolationMessage', () => {
   it('names product, card, kind, seller, price and bound; marks a coupon price and a pack', () => {
     const message = formatBandViolationMessage([
       violation(1, { priceSource: 'finalPrice', unitMultiplier: 3, kind: 'aboveMax' }),
     ]);
     expect(message.subject).toBe('1 yeni fiyat ihlali');
-    expect(message.shortText).toBe('1 yeni fiyat ihlali — Alarmlar ekranına bakın');
+    // firstSeenAt 0 is 03:00 in Istanbul — the newest opening's time keeps repeated digests distinct.
+    expect(message.shortText).toBe('1 yeni fiyat ihlali (03:00) — Alarmlar ekranına bakın');
     expect(message.text).toContain('• Ton 85g — Kart ×3 (trendyol): max üstünde, Ucuzcu 150,00 ₺ (kuponlu), sınır 160,00 ₺');
     expect(message.items).toEqual([expect.objectContaining({ id: 'v1', price: '15000', threshold: '16000' })]);
     expect(message.omitted).toBe(0);

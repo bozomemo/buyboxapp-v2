@@ -28,7 +28,7 @@ Kanalların açıklamaları:
 
 - **Webhook**: Slack veya Teams gibi bir sohbet kanalına mesaj gönderir. Adresi sunucuda ayarlanır; bu ekrandan girilmez.
 - **E-posta**: e-posta sunucusu sunucuda ayarlanır; alıcıları aşağıda girersiniz.
-- **SMS**: tek satırlık bir özet gönderir. SMS sağlayıcısı ayarlandığında etkinleşir; numaraları aşağıda girersiniz.
+- **SMS**: tek satırlık bir özet gönderir, örneğin _3 yeni fiyat ihlali (14:05) — Alarmlar ekranına bakın_. Saat, en yeni ihlalin açıldığı saattir. SMS, Netgsm üzerinden gider ve sunucuda Netgsm ayarları yapıldığında etkinleşir; numaraları aşağıda girersiniz.
 
 Webhook adresi, e-posta sunucusu veya SMS sağlayıcısı ayarlanmamışsa kurulumu yapan kişiye başvurun.
 
@@ -55,7 +55,13 @@ Yalnızca yeni açılan ihlaller bildirilir. Aynı satıcı 6 saat içinde tekra
 **E-posta kanalı "hazır" değil.**
 E-posta sunucusu ayarı bu ekrandan yapılmaz. Kurulumu yapan kişiye başvurun.
 
+**SMS testi başarısız oldu, "Netgsm 30" yazıyor.**
+Netgsm kullanıcı adını, API alt kullanıcısının şifresini ya da sunucunun IP adresini kabul etmedi. Netgsm panelinde **Abonelik İşlemleri → API işlemleri** altında API izni ve IP kısıtlaması kontrol edilmelidir. Sunucu değiştiyse yeni IP adresi eklenmelidir. Kurulumu yapan kişiye başvurun.
+
+**SMS testi başarısız oldu, "Netgsm 40" yazıyor.**
+Sunucuda ayarlı gönderici adı Netgsm hesabında tanımlı ya da onaylı değil. Netgsm panelinde **SMS Hizmeti → SMS Ayarları → Başlıklarım** altında kontrol edilmelidir.
+
 **Bildirimleri tamamen kapatmak istiyorum.**
 Alıcı listelerini boşaltıp **Kaydet**'e tıklayın. Webhook kanalı sunucu ayarıyla çalıştığı için onu kapatmak için kurulumu yapan kişiye başvurun.
 
-<!-- kaynak: doc 17 §6; apps/web/src/app/settings/notifications/page.tsx, settings/notifications/notifications-client.tsx, app/api/settings/notifications/route.ts, app/api/settings/notifications/test/route.ts -->
+<!-- kaynak: doc 17 §6; api-references §4 (Netgsm); packages/jobs/src/pipeline/band-notifications.ts; apps/web/src/app/settings/notifications/page.tsx, settings/notifications/notifications-client.tsx, app/api/settings/notifications/route.ts, app/api/settings/notifications/test/route.ts -->

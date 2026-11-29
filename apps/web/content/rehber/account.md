@@ -32,7 +32,7 @@ Yöneticiniz size geçici bir parola verdiyse, girişten hemen sonra bu ekran a�
 İki adımlı doğrulama, parolanız ele geçse bile hesabınızı korur. Girişte paroladan sonra bir kod daha istenir.
 
 - **Doğrulama uygulaması**: **etkin** veya **kurulmadı**. Kurmak için **Kur**'a, kaldırmak için **Kaldır**'a tıklayın.
-- **SMS**: SMS sağlayıcısı ayarlıysa görünür. **etkin** ise kayıtlı numaranızın bir kısmı gösterilir ve **Kaldır** düğmesi vardır. **kurulmadı** ise:
+- **SMS**: sunucuda SMS (Netgsm) ayarlıysa görünür. **etkin** ise kayıtlı numaranızın bir kısmı gösterilir ve **Kaldır** düğmesi vardır. **kurulmadı** ise:
   1. **Cep telefonu** alanına numaranızı girip **Kod gönder**'e tıklayın.
   2. Gelen kodu "… numarasına gelen kod" alanına girip **Doğrula**'ya tıklayın. Yanlış numara girdiyseniz **Numarayı değiştir**'e tıklayın.
 - **Kurtarma kodları**: kaç kullanılmamış kodunuz kaldığını gösterir. 3 veya daha az kaldıysa **yenilemeniz önerilir** uyarısı çıkar. **Yeniden oluştur** yeni kodlar verir; eskiler geçersiz olur.

@@ -20,6 +20,15 @@ export function formatLira(kurus: bigint): string {
   return `${negative ? '-' : ''}${lira},${String(abs % 100n).padStart(2, '0')} ₺`;
 }
 
+/** Europe/Istanbul has been UTC+3 all year since 2016 — no DST to follow. */
+const ISTANBUL_OFFSET_MS = 3 * 60 * 60 * 1000;
+
+/** Epoch ms → `HH:MM` in Istanbul. */
+export function istanbulClock(epochMs: number): string {
+  const d = new Date(epochMs + ISTANBUL_OFFSET_MS);
+  return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+}
+
 export function formatBandViolationMessage(
   violations: readonly bandViolationsRepo.BandViolationListRow[],
 ): NotificationMessage {
@@ -46,7 +55,13 @@ export function formatBandViolationMessage(
   return {
     subject: headline,
     text: lines.join('\n'),
-    shortText: `${headline} — Alarmlar ekranına bakın`,
+    // The time of the newest opening, so two digests are never the same text: Netgsm's normal
+    // route drops a text identical to one sent to the same number within the hour
+    // (api-references §4), and "3 yeni fiyat ihlali" recurs.
+    shortText:
+      total === 0
+        ? `${headline} — Alarmlar ekranına bakın`
+        : `${headline} (${istanbulClock(Math.max(...violations.map((v) => v.firstSeenAt)))}) — Alarmlar ekranına bakın`,
     items: shown.map((v) => ({
       id: v.id,
       brandProduct: v.brandProductName,

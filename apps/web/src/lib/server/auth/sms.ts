@@ -124,7 +124,7 @@ async function sendCode(
     state: 'sent',
   });
 
-  const result = await sender.send(input.phone, TEXT(code));
+  const result = await sender.send(input.phone, TEXT(code), { purpose: 'verificationCode' });
   if (!result.ok) {
     await authRepo.updateSmsCode(appDb, id, { state: 'failed' });
     await recordAuthEvent(appDb, 'sms.failed', {

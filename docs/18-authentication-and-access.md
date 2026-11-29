@@ -273,7 +273,7 @@ Whichever of Phase 11.7 and Phase 12 lands first builds it, and the other reuses
 |---|---|---|
 | `DisabledSmsSender` | `SMS_PROVIDER` unset — the state today | Reports itself unavailable; SMS is hidden (above) |
 | `DevConsoleSmsSender` | `SMS_PROVIDER=dev-console`, development only | Writes the message to the development log. **The service refuses to boot with it when `NODE_ENV=production`**, because it would put codes in the logs, and logs are shipped to Grafana (doc 16) |
-| Provider adapter (Netgsm / İleti Merkezi / Verimor) | `SMS_PROVIDER=<name>` + provider credentials in env | Built when the product owner chooses a provider (§12). Tested against recorded response fixtures, like every adapter |
+| `NetgsmSmsSender` | `SMS_PROVIDER=netgsm` + `NETGSM_*` in env | **Built 2026-11-29** — Netgsm chosen by the product owner. Codes go through the OTP endpoint when `NETGSM_OTP=1`. api-references §4; tested against Netgsm's documented responses |
 
 **Phone numbers:**
 
