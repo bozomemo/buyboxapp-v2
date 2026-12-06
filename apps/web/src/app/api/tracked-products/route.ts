@@ -13,6 +13,8 @@
  * enriched with its latest look.
  */
 import { NextResponse } from 'next/server';
+import { hepsiburadaParentRef } from '@buybox/adapters';
+import { familyChoices, publicFamilyCards } from './family';
 import { scaleToCard } from '@buybox/core';
 import { brandProductsRepo, brandReportsRepo, newId, trackedProductsRepo } from '@buybox/db';
 import { exportHeaders, exportRow, resolveExportColumns } from '@/lib/tracked-product-columns';
@@ -302,7 +304,19 @@ async function postHandler(request: Request) {
     return NextResponse.json({ error: 'Ürün linki gerekli.' }, { status: 400 });
   }
   const appDb = getAppDb();
-  const resolved = await resolveProductLink(appDb, link);
+  let variantLink = link;
+  const parent = hepsiburadaParentRef(link);
+  if (parent) {
+    const local = await trackedProductsRepo.findHepsiburadaVariantsByParent(appDb, parent);
+    const cards = await publicFamilyCards(link, parent).catch(() => []);
+    const { choices, confirmedSingle } = familyChoices(link, parent, cards, local);
+    if (!confirmedSingle) {
+      const error = choices.length ? 'Takip etmek istediğiniz varyantı seçin.' : 'Bu aile için doğrulanmış varyant bulunamadı. Varyant bağlantısını kullanabilir veya yeniden deneyebilirsiniz.';
+      return NextResponse.json({ error, choices }, { status: 422 });
+    }
+    variantLink = choices[0]!.url;
+  }
+  const resolved = await resolveProductLink(appDb, variantLink);
   if (!resolved.ok) {
     return NextResponse.json(
       {

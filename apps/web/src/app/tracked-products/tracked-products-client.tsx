@@ -473,7 +473,10 @@ export function TrackedProductsClient() {
   // The product a refused duplicate already is (review 2026-11-25).
   const [existingId, setExistingId] = useState<string | null>(null);
 
-  async function add() {
+  type VariantChoice = { sku: string; label: string; url: string };
+  const [choices, setChoices] = useState<VariantChoice[]>([]);
+
+  async function add(selectedLink = link) {
     setBusy(true);
     setError(null);
     setExistingId(null);
@@ -481,14 +484,16 @@ export function TrackedProductsClient() {
       const res = await fetch('/api/tracked-products', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ link, label }),
+        body: JSON.stringify({ link: selectedLink, label }),
       });
       if (res.ok) {
+        setChoices([]);
         setLink('');
         setLabel('');
         load();
       } else {
-        const data = (await res.json()) as { error?: string; existingId?: string };
+        const data = (await res.json()) as { error?: string; existingId?: string; choices?: VariantChoice[] };
+        setChoices(data.choices ?? []);
         setError(data.error ?? 'Eklenemedi.');
         setExistingId(data.existingId ?? null);
       }
@@ -830,7 +835,8 @@ export function TrackedProductsClient() {
                 <Field label="Ürün linki">
                   <TextInput
                     value={link}
-                    onChange={(e) => setLink(e.target.value)}
+                    disabled={busy}
+                    onChange={(e) => { setLink(e.target.value); setChoices([]); setError(null); setExistingId(null); }}
                     placeholder="https://www.trendyol.com/... veya https://www.hepsiburada.com/..."
                     className="w-full"
                   />
@@ -844,10 +850,22 @@ export function TrackedProductsClient() {
                   />
                 </Field>
                 <div>
-                  <Button type="button" disabled={busy || !link.trim()} onClick={() => void add()}>
+                  <Button type="button" disabled={busy || !link.trim() || choices.length > 0} onClick={() => void add()}>
                     {busy ? 'Ekleniyor…' : 'Ekle'}
                   </Button>
                 </div>
+                {choices.length > 0 && (
+                  <ul aria-label="Varyantlar" className="max-h-64 overflow-auto">
+                    {choices.map(choice => (
+                      <li key={choice.sku}>
+                        <button type="button" disabled={busy} onClick={() => void add(choice.url)}
+                          className="block w-full rounded p-2 text-left hover:underline">
+                          {choice.label} · {choice.sku}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {error && (
                   <p role="alert" className="text-xs text-(--color-danger)">
                     {error}
