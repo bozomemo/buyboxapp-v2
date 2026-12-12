@@ -12,7 +12,7 @@ export default async function SettingsPage() {
       <PageHeader
         title="Ayarlar"
         breadcrumb={[{ label: 'Sistem' }, { label: 'Ayarlar' }]}
-        description="Aşağıdan bir bölüm seçin. Her değişiklik denetim kaydına işlenir (kim, ne zaman, eski/yeni değer)."
+        help="Ayar değişiklikleri kimin ne zaman işlem yaptığıyla birlikte kaydedilir. Görebileceğiniz bölümler yetkilerinize bağlıdır."
       />
       <SettingsNav />
     </div>

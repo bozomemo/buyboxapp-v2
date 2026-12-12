@@ -1,5 +1,6 @@
 'use client';
 
+import { Help } from '@/components/field-help';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -173,61 +174,61 @@ const THRESHOLD_FIELDS: { key: keyof Thresholds; label: string; unit: string; he
     key: 'belowMarketPct',
     label: 'Piyasa altı sapma',
     unit: '%',
-    help: 'Satıcının ortalaması piyasanın bu kadar altındaysa bulgu.',
+    help: 'Satıcının fiyat ortalaması piyasa ortalamasından bu oranda düşükse inceleme listesine girer.',
   },
   {
     key: 'deepDiscountPct',
     label: 'Derin indirim',
     unit: '%',
-    help: 'Tek bir üründe bu kadar altta olmak tek başına bulgudur.',
+    help: 'Tek bir üründe piyasanın ne kadar altına inilirse derin indirim sayılacağını belirler.',
   },
   {
     key: 'deepDiscountContrastPct',
     label: 'Derin indirim karşıtlığı',
     unit: '%',
-    help: 'Ama satıcının diğer ürünleri piyasaya bu kadar yakınsa — yoksa zaten ucuz bir satıcıdır.',
+    help: 'Tek ürüne özel indirimi ayırt etmek için satıcının diğer ürünlerindeki fiyatların piyasaya ne kadar yakın olması gerektiğini belirler.',
   },
   {
     key: 'undercutSharePct',
     label: 'En ucuz olma oranı',
     unit: '%',
-    help: 'Kendi tekliflerinin bu kadarında en ucuzsa sistematik sayılır.',
+    help: 'Satıcının en düşük fiyatı verdiği tekliflerin toplam tekliflerine oranı.',
   },
   {
     key: 'undercutMinProducts',
     label: 'En az ürün',
     unit: 'ürün',
-    help: 'Tek üründeki fiyat savaşı bir örüntü değildir.',
+    help: 'Sürekli en düşük fiyatı veren satıcıları belirlemek için gereken farklı ürün sayısı.',
   },
   {
     key: 'newSellerDays',
     label: 'Yeni satıcı',
     unit: 'gün',
-    help: 'İlk kez bu kadar gün içinde görülen satıcı yenidir.',
+    help: 'İlk kez son kaç gün içinde görülen satıcıların yeni sayılacağını belirler.',
   },
   {
     key: 'minObservations',
     label: 'En az gözlem',
     unit: 'gözlem',
-    help: 'Bunun altında hiçbir yorum bulgusu üretilmez. Kesin bilgi bulguları bundan etkilenmez.',
+    help: 'Daha az kayıt varsa fiyata dayalı yorum yapılmaz. Kayıtlı kurallara dayanan bulgular etkilenmez.',
   },
   {
     key: 'referenceBelowPct',
     label: 'Tavsiye fiyat toleransı',
     unit: '%',
-    help: 'Yayımladığınız fiyatın bu kadar altına inen satıcı bulgudur. Sıfır değil: liste fiyatı liraya yuvarlıdır, pazaryeri fiyatı kuruşla oynar.',
+    help: 'Tavsiye fiyatının ne kadar altına inildiğinde bulgu oluşacağını belirler. Stok ürününe özel PSF toleransı girilmişse o değer kullanılır.',
   },
   {
     key: 'unrelatedCategoryMaxSharePct',
     label: 'Seyrek kategori payı',
     unit: '%',
-    help: 'Markanın ürünlerinin en fazla bu kadarını barındıran kategori olağandışıdır.',
+    help: 'Kategorinin marka içindeki ürün payı bu değeri aşmıyorsa ürün sayısına da bakılır.',
   },
   {
     key: 'unrelatedCategoryMaxProducts',
     label: 'Seyrek kategori ürün sayısı',
     unit: 'ürün',
-    help: 'Ve en fazla bu kadar ürün — büyük bir katalogda pay tek başına yeterli değil.',
+    help: 'Seyrek kategori olarak işaretlemek için hem ürün sayısı hem de pay sınır içinde kalmalıdır.',
   },
 ];
 
@@ -578,9 +579,8 @@ function FindingGroup({
     <section aria-labelledby={headingId} className="space-y-2">
       <div>
         <h3 id={headingId} className="text-sm font-semibold">
-          {title} <span className="font-normal text-(--color-muted)">· {formatNumber(findings.length)}</span>
+          {title}<Help label={title} text={hint} /> <span className="font-normal text-(--color-muted)">· {formatNumber(findings.length)}</span>
         </h3>
-        <p className="text-xs text-(--color-muted)">{hint}</p>
       </div>
       <div className="space-y-2">
         {unlisted.length > UNLISTED_SUMMARY_MIN && <UnlistedSummary findings={unlisted} />}
@@ -732,7 +732,6 @@ export function FindingsClient() {
         <PageHeader
           title="Denetim Bulguları"
           breadcrumb={[{ label: 'Marka Denetimi' }, { label: 'Denetim Bulguları' }]}
-          description="Marka arşivinden çıkan, bakılmaya değer noktalar."
         />
         <ErrorState message={error} onRetry={load} />
       </div>
@@ -744,7 +743,6 @@ export function FindingsClient() {
         <PageHeader
           title="Denetim Bulguları"
           breadcrumb={[{ label: 'Marka Denetimi' }, { label: 'Denetim Bulguları' }]}
-          description="Marka arşivinden çıkan, bakılmaya değer noktalar."
         />
         <LoadingState message="Bulgular yükleniyor…" skeletonRows={3} />
       </div>
@@ -763,7 +761,7 @@ export function FindingsClient() {
       <PageHeader
         title="Denetim Bulguları"
         breadcrumb={[{ label: 'Marka Denetimi' }, { label: 'Denetim Bulguları' }]}
-        description="Hiçbiri bir ihlal iddiası değildir — her bulgu dayandığı ham gözleme kadar açılır ve kararı okuyan verir."
+        help="Bulgular incelemeniz gereken kayıtları gösterir. Her bulguyu açıp dayandığı teklifleri kontrol edebilirsiniz. Tek başına ihlal kanıtı sayılmaz."
         action={
           <div className="flex flex-wrap items-end gap-3">
             <label className="text-sm">
@@ -834,6 +832,7 @@ export function FindingsClient() {
         <Section
           id="thresholds-heading"
           title="Eşikler"
+          help="Bu sınırlar tüm markalardaki bulguları etkiler. Değişiklikler kaydedilir ve seçilen geçmiş dönem de yeniden hesaplanır."
           card
           action={
             <span className="text-xs text-(--color-muted)">
@@ -849,10 +848,10 @@ export function FindingsClient() {
             <PermissionFieldset permission="catalogue.manage">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {THRESHOLD_FIELDS.map((field) => (
-                <label key={field.key} className="text-sm">
-                  <span className="mb-1 block">{field.label}</span>
+                <div key={field.key} className="text-sm">
+                  <div className="mb-1"><label htmlFor={`threshold-${field.key}`}>{field.label}</label><Help label={field.label} text={field.help} /></div>
                   <span className="flex items-center gap-2">
-                    <TextInput
+                    <TextInput id={`threshold-${field.key}`}
                       inputMode="decimal"
                       aria-label={field.label}
                       className="w-24"
@@ -861,8 +860,7 @@ export function FindingsClient() {
                     />
                     <span className="text-xs text-(--color-muted)">{field.unit}</span>
                   </span>
-                  <span className="mt-1 block text-xs text-(--color-muted)">{field.help}</span>
-                </label>
+                </div>
               ))}
             </div>
             <div className="flex gap-2">
@@ -874,9 +872,6 @@ export function FindingsClient() {
               </Button>
             </div>
             </PermissionFieldset>
-            <p className="text-xs text-(--color-muted)">
-              Eşik değişiklikleri kim değiştirdiyse onunla birlikte kaydedilir. Bir satıcının denetim listesine girip girmeyeceğini belirleyen sayı, izsiz değişmemeli.
-            </p>
           </div>
         </Section>
       )}
@@ -884,14 +879,14 @@ export function FindingsClient() {
       {report.needsBrand && !loading && (
         <EmptyState
           message="Bulgular için bir marka seçin."
-          reason="Politika markaya özeldir — aynı firma çoğu zaman bir markanın yetkili distribütörü, diğerininse hiç tanımlanmamış satıcısıdır; grup genelinde tek bir yanıt vermek ikisinden biri hakkında yanlış olurdu."
+          reason="Satıcı yetkileri ve bulgular her marka için ayrı değerlendirilir."
         />
       )}
 
       {report.brand && (
         <>
-          <Section id="summary-heading" title="Özet">
-            <div aria-live="polite" data-testid="findings-stats" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Section id="summary-heading" title="Özet" help="Ürün ve satıcı sayıları seçili dönemdeki tekliflere dayanır. Satış adetlerini göstermez.">
+            <div aria-live="polite" data-testid="findings-stats" className="grid grid-cols-2 gap-3 sm:grid-cols-3 max-sm:[&>*:first-child]:col-span-2">
               <StatCard
                 label="Bulgu"
                 value={formatNumber(findings.length)}
@@ -914,32 +909,19 @@ export function FindingsClient() {
                 <div className="space-y-2 border-t border-(--color-border) p-3 text-sm text-(--color-muted)">
                   {report.notificationsConfigured === false && (
                     <p>
-                      Yeni bulgular için <strong>bildirim yapılandırılmamış</strong> — bulgular hesaplanıyor
-                      ve saklanıyor, ama kimseye iletilmiyor. Bildirim için bir webhook adresini kurulumu yapan kişi
-                      sunucu ayarlarına ekler (FINDINGS_WEBHOOK_URL).
+                      Bulgu bildirimleri kapalı. Yeni bulgular yalnızca kaydediliyor.
                     </p>
                   )}
                   {!report.context?.hasAuthorisedList && (
                     <p>
-                      Bu marka için <strong>yetkili satıcı listesi tanımlı değil</strong>, bu yüzden “yetkili
-                      listesinde yok” sinyali hiç üretilmiyor. Liste girilmemiş olması diğer herkesin yetkisiz
-                      olduğu anlamına gelmez — hiçbir şey söylenmemiş demektir.{' '}
-                      <Link className="underline" href="/watched-brands/policy">
-                        Satıcı Politikası
-                      </Link>{' '}
-                      ekranından girebilirsiniz.
+                      Yetkili satıcı listesi eksik. Liste dışındaki satıcıları görmek için <Link className="underline" href="/watched-brands/policy">Satıcı Politikası’nı düzenleyin</Link>.
                     </p>
                   )}
                   {report.context?.referencePrice && (
                     <p>
                       {report.context.referencePrice.productsWithPrice === 0 ? (
                         <>
-                          Bu marka için <strong>tavsiye edilen satış fiyatı girilmemiş</strong>, bu yüzden
-                          “tavsiye fiyatın altında” sinyali hiç üretilmiyor. Fiyat listenizi{' '}
-                          <Link className="underline" href="/tracked-products">
-                            Takip Edilen Ürünler
-                          </Link>{' '}
-                          ekranından Excel olarak yükleyebilirsiniz.
+                          Tavsiye fiyatı girilmediği için fiyat kontrolü yapılamıyor. <Link className="underline" href="/brand/products">Stoktan fiyat yükleyin</Link>.
                         </>
                       ) : (
                         <>
@@ -948,22 +930,19 @@ export function FindingsClient() {
                             {formatNumber(report.context.referencePrice.productsWithPrice)} /{' '}
                             {formatNumber(report.context.referencePrice.productsTotal)}
                           </strong>{' '}
-                          ürün. Fiyat listesi olmayan ürünler bu sinyalin dışındadır — “altında değil” değil,
-                          “bilinmiyor”.
+                          ürün. Fiyatı olmayanlar bu kontrole dahil edilmez.
                         </>
                       )}
                     </p>
                   )}
                   {report.context?.referencePrice?.truncated && (
                     <p className={`rounded-lg border p-2 ${TONE_BOX.warn}`}>
-                      Tavsiye fiyatın altındaki eşleşmeler sınıra dayandı ve liste kesildi. Gösterilenler en
-                      derin sapanlar; toleransı yükseltmek listeyi daraltır.
+                      Liste sınırına ulaşıldı. Yalnızca tavsiye fiyatından en fazla sapan teklifler gösteriliyor.
                     </p>
                   )}
                   {report.context?.truncatedDeviations && (
                     <p className={`rounded-lg border p-2 ${TONE_BOX.warn}`}>
-                      Derin indirim eşiği çok geniş: sınırın üstünde eşleşme var ve liste kesildi. Eşiği
-                      yükseltmek listeyi daraltır.
+                      İndirimlerin tamamı listeye sığmadı. Sonuçları daraltmak için derin indirim eşiğini artırabilirsiniz.
                     </p>
                   )}
                 </div>
@@ -975,7 +954,7 @@ export function FindingsClient() {
             {findings.length === 0 ? (
               <EmptyState
                 message="Bu dönemde ve bu eşiklerle bulgu yok."
-                reason="Eşikler bir keşif aracıdır — hiçbir şey çıkmıyorsa daraltmayı deneyin."
+                reason="Dönemi değiştirin veya fiyat ve satıcı eşiklerini gözden geçirin."
                 action={
                   <Button variant="secondary" type="button" onClick={() => setShowThresholds(true)}>
                     Eşikleri aç
@@ -1052,7 +1031,7 @@ export function FindingsClient() {
                     <FindingGroup
                       id="findings-group-stated"
                       title={labelOf(FINDING_BASIS_LABELS, 'stated')}
-                      hint="Operatörün kendi yazdığı bir kayda dayanır — bir yorum değildir."
+                      hint="Kaydettiğiniz kurallara veya doğrudan gözleme dayanır."
                       findings={visibleStated}
                       sinceMs={sinceMs}
                       brandId={brandId}
@@ -1064,7 +1043,7 @@ export function FindingsClient() {
                     <FindingGroup
                       id="findings-group-measured"
                       title={labelOf(FINDING_BASIS_LABELS, 'measured')}
-                      hint="Gözlenen fiyatlardan çıkarılır; döneme ve seçilen eşiğe göre değişir."
+                      hint="Döneme ve eşiklere göre değişir. Piyasa farkı, satıcının aynı üründeki ortalama fiyata göre farkıdır."
                       findings={visibleMeasured}
                       sinceMs={sinceMs}
                       brandId={brandId}
@@ -1079,11 +1058,6 @@ export function FindingsClient() {
             )}
           </Section>
 
-          <p className="text-xs text-(--color-muted)">
-            Sayılar <strong>tekliflerden</strong> gelir: bir satıcının ürünü kaç kez <em>listelediğini</em>{' '}
-            gösterir, kaç adet sattığını değil. “Piyasa farkı” satıcının bulunduğu her listelemedeki{' '}
-            <em>ortalama</em> fiyata göredir; medyana göre değil. Kanıt penceresi ham gözlem satırlarının kendisidir, özeti değil.
-          </p>
         </>
       )}
     </div>

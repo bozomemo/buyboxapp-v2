@@ -1,5 +1,6 @@
 'use client';
 
+import { Help } from '@/components/field-help';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -504,15 +505,7 @@ export function WatchedBrandsClient() {
       <PageHeader
         title="İzlenen Markalar"
         breadcrumb={[{ label: 'Marka Denetimi' }, { label: 'İzlenen Markalar' }]}
-        description={
-          <>
-            Bir markanın pazaryerindeki <strong>bütün</strong> ürünlerini tek seferde izlemeye alır. Bu liste{' '}
-            <strong>raporlamadır</strong> — hiçbir fiyat kararını etkilemez. Bir marka iki şekilde aranabilir:
-            pazaryerinin <em>marka id&apos;si</em> ve <em>arama terimi</em>. İkisi de taranır, çünkü aradaki
-            fark bir bulgudur — arama terimiyle çıkıp marka id&apos;siyle çıkmayan bir ürün, marka adını
-            izinsiz kullanıyor olabilir.
-          </>
-        }
+        help="Marka kodu, pazaryerinin o markaya bağladığı ürünleri getirir. Arama terimi farklı sonuçlar da bulabilir. İkisini birlikte kullanarak eksikleri görebilirsiniz."
         action={
           <Button
             type="button"
@@ -556,7 +549,7 @@ export function WatchedBrandsClient() {
           <div className="space-y-2">
             {/* ---- grup ekle ---- */}
             <div className="flex flex-wrap items-end gap-2 rounded-lg border border-(--color-border) bg-(--color-bg) p-3">
-              <Field label="Yeni marka grubu">
+              <Field label="Yeni marka grubu" help="Aynı firmaya ait markaları tek grupta toplayabilirsiniz. Grup düzeyinde satıcı politikası da tanımlayabilirsiniz.">
                 <TextInput
                   value={groupName}
                   onChange={(e) => setGroupName(e.target.value)}
@@ -572,10 +565,6 @@ export function WatchedBrandsClient() {
               >
                 Grup Ekle
               </Button>
-              <span className="text-xs text-(--color-muted)">
-                Bir grup birden fazla marka tutar — Mars&apos;ın hem Whiskas&apos;a hem Royal Canin&apos;e
-                sahip olması gibi.
-              </span>
             </div>
 
             {/* ---- marka ekle ---- */}
@@ -608,7 +597,7 @@ export function WatchedBrandsClient() {
                     className="w-40"
                   />
                 </Field>
-                <Field label="Arama terimi">
+                <Field label="Arama terimi" help="Pazaryerinde aranacak kelime. Marka kodu olmadan da kullanabilirsiniz.">
                   <TextInput
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
@@ -616,7 +605,7 @@ export function WatchedBrandsClient() {
                     className="w-40"
                   />
                 </Field>
-                <Field label="Tür">
+                <Field label="Tür" help="Kendi markalarınız için denetim yapılır. Rakip markalar fiyat karşılaştırmasında kullanılır.">
                   <Select
                     value={brandKind}
                     onChange={(e) => setBrandKind(e.target.value as 'own' | 'rival')}
@@ -627,7 +616,7 @@ export function WatchedBrandsClient() {
                     className="w-36"
                   />
                 </Field>
-                <Field label="Marka id (opsiyonel)">
+                <Field label="Marka kodu (isteğe bağlı)" help="Pazaryerinin markaya verdiği numara. Bilmiyorsanız boş bırakın. İlk taramadan sonra öneri görebilirsiniz.">
                   <TextInput
                     value={brandRef}
                     onChange={(e) => setBrandRef(e.target.value)}
@@ -642,10 +631,6 @@ export function WatchedBrandsClient() {
                 >
                   Marka Ekle
                 </Button>
-                <span className="w-full text-xs text-(--color-muted)">
-                  Marka id&apos;sini bilmiyorsanız boş bırakın — sadece arama terimiyle de tarama yapılır, ve
-                  ilk taramadan sonra sistem pazaryerinin bu markaya verdiği id&apos;yi size önerir.
-                </span>
               </div>
             )}
           </div>
@@ -657,14 +642,8 @@ export function WatchedBrandsClient() {
       {added && !error && <StatusBanner ok message={added} />}
 
       {pruneSuggestions.length > 0 && (
-        <Section id="watched-brands-prune" title="Ölü ürün önerisi">
+        <Section id="watched-brands-prune" title="Değerlendirme almayan ürünler" help="Henüz yorum veya puan almamış ürünler satışta olabilir. Bu ürünleri duraklatmak tarama süresini kısaltabilir.">
           <div className="space-y-2 rounded-xl border border-(--color-warning-border) bg-(--color-warning-bg) p-4">
-            <p className="max-w-3xl text-xs text-(--color-muted)">
-              Pazaryerinin hiç değerlendirme kaydetmediği ürünler. Değerlendirme sayısı, satış hızının
-              elimizdeki en iyi göstergesi — hiç değerlendirmesi olmayan bir ürün büyük olasılıkla hiç
-              satmıyor. Bunları duraklatmak derin taramayı kısaltır. Oran markadan markaya çok değişir, bu
-              yüzden aşağıdaki sayılar her marka için ayrı hesaplanır.
-            </p>
             <ul className="space-y-1 text-sm">
               {pruneSuggestions.map((suggestion) => (
                 <li key={suggestion.watchedBrandId} className="flex flex-wrap items-center gap-2">
@@ -675,10 +654,10 @@ export function WatchedBrandsClient() {
                     {Math.round(suggestion.share * 100)}) hiç değerlendirmesi yok
                   </span>
                   <span className="text-xs text-(--color-muted)">
-                    · derin tarama {suggestion.currentScanMinutes} dk → {suggestion.prunedScanMinutes} dk
+                    · Tahmini tarama süresi {suggestion.currentScanMinutes} dk → {suggestion.prunedScanMinutes} dk
                   </span>
                   <Button variant="secondary" size="sm" type="button" disabled={busy} onClick={() => void pruneUnrated(suggestion)}>
-                    Duraklat
+                    Değerlendirmesi olmayanları duraklat
                   </Button>
                 </li>
               ))}
@@ -724,6 +703,7 @@ export function WatchedBrandsClient() {
                       className={`px-2 py-2 ${id === 'brand' ? 'sticky left-0 z-[2] bg-(--color-hover)' : ''}`}
                     >
                       {COLUMN_LABEL.get(id)}
+                      { id === 'noSeller' && <Help label="Satıcısız" text="Son taramada teklif bulunmayan kartlar. Henüz kontrol edilmeyen kartlar ayrı gösterilir." /> }
                     </ResizableTh>
                   ))}
                   <th className="sticky right-0 z-[2] bg-(--color-hover) px-2 py-2" />

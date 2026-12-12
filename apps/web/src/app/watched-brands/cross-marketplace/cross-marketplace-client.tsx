@@ -60,11 +60,11 @@ function CoverageCard({ code, coverage }: { readonly code: string; readonly cove
         {formatNumber(coverage.resolved)} / {formatNumber(coverage.total)} üründe barkod biliniyor
       </p>
       <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
-        <dt className="text-(--color-muted)">Sayfa barkod bildirmedi</dt>
+        <dt className="text-(--color-muted)">Barkodu yayınlanmamış</dt>
         <dd className="tabular-nums">{formatNumber(coverage.statedNone)}</dd>
-        <dt className="text-(--color-muted)">Sorulup yanıt alınamadı</dt>
+        <dt className="text-(--color-muted)">Okunamadı</dt>
         <dd className="tabular-nums">{formatNumber(coverage.failed)}</dd>
-        <dt className="text-(--color-muted)">Henüz sorulmadı</dt>
+        <dt className="text-(--color-muted)">Tarama bekliyor</dt>
         <dd className="tabular-nums">{formatNumber(coverage.pending)}</dd>
       </dl>
     </div>
@@ -127,14 +127,7 @@ export function CrossMarketplaceClient() {
       <PageHeader
         title="Pazaryeri Eşleşmesi"
         breadcrumb={[{ label: 'Marka Denetimi' }, { label: 'Pazaryeri Eşleşmesi' }]}
-        description={
-          <>
-            Aynı ürünün iki pazaryerindeki karşılıkları. Eşleşme <strong>yalnızca barkodla</strong> kurulur —
-            ada, markaya veya gramaja bakan hiçbir tahmin yoktur, çünkü bu satırlara göre ihtar yazılır ve
-            yanlış bir satır eksik bir satırdan kötüdür. Barkodu bilinmeyen ürünler burada görünmez; kaç tane
-            oldukları aşağıda yazar.
-          </>
-        }
+        help="İki pazaryerinde barkodu aynı olan kartlar eşleştirilir. Ürün adı veya gramaj benzerliği tek başına yeterli olmaz."
       />
 
       {loading && !data && !error && <LoadingState message="Eşleşmeler yükleniyor…" skeletonRows={3} />}
@@ -143,7 +136,7 @@ export function CrossMarketplaceClient() {
 
       {data && (
         <>
-          <Section id="cross-marketplace-coverage" title="Barkod Kapsamı">
+          <Section id="cross-marketplace-coverage" title="Barkod kapsamı" help="Pazaryerinde takip edilen ürünlerin yüzde kaçının barkodunun bilindiğini gösterir. Eksik barkodlar eşleşme listesine girmez.">
             <div className="grid gap-3 sm:grid-cols-2">
               <CoverageCard code={data.left.marketplaceCode} coverage={data.left.coverage} />
               <CoverageCard code={data.right.marketplaceCode} coverage={data.right.coverage} />
@@ -152,15 +145,14 @@ export function CrossMarketplaceClient() {
 
           {data.left.coverage.pending + data.right.coverage.pending > 0 && (
             <p className="text-xs text-(--color-muted)">
-              {formatNumber(data.left.coverage.pending + data.right.coverage.pending)} ürünün barkodu henüz
-              sorulmadı. <strong>Barkod Tamamlama</strong> işi bunları saatte bir, azar azar tamamlar — bir
-              markanın tamamı günler sürer, çünkü ürün başına bir sayfa okunur.
+              {formatNumber(data.left.coverage.pending + data.right.coverage.pending)} ürün için barkod taraması bekleniyor.
             </p>
           )}
 
           <Section
             id="cross-marketplace-matches"
             title="Eşleşmeler"
+            help="İki tarafta da aynı barkodu taşıyan ürünler burada görünür. Barkod veya ürün adıyla arayabilirsiniz."
             action={
               <span className="text-xs text-(--color-muted)">
                 {formatNumber(matches.length)} eşleşme

@@ -6,9 +6,12 @@ order: 1
 module: null
 routes:
   - /
+  - /system-status
 ---
 
-Panel, uygulamayı açtığınızda gördüğünüz ilk ekrandır. Tek bir soruyu yanıtlar: **sistem çalışıyor mu ve güvenli mi?** Bir şey yolunda değilse ne yapmanız gerektiğini ve hangi ekrana gitmeniz gerektiğini de söyler. Gün içinde sistemin durumunu kontrol etmek istediğinizde buraya bakın.
+PostgreSQL kullanan marka kurulumunda **Marka paneli** seçtiğiniz dönemin başı ve sonundaki teklifleri, satıcıları ve fiyat alarmlarını karşılaştırır. Marka ve pazaryeri seçerek kapsamı daraltabilirsiniz. Yeni satıcı başta yokken sonda aktif olan, eski satıcı başta aktifken sonda bulunmayan firmadır. Sayılara tıklayarak ilgili listeye geçebilirsiniz.
+
+**Sistem Durumu** ekranında arka plan hizmetini, etkin işlerin sayısını ve son olayları görebilirsiniz. Hizmetin çalışması bütün zamanlamaların açık olduğu anlamına gelmez. Satış modülünü kullanan veya dönem özetini desteklemeyen kurulumlarda ana panel de sistem kontrollerini gösterir.
 
 Panel kendini 30 saniyede bir yeniler. Kurulumunuzda hangi modüllerin açık olduğuna göre farklı bölümler gösterir:
 

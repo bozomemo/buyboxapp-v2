@@ -1,9 +1,25 @@
 'use client';
 
+import { Help } from '@/components/field-help';
+import { Icon, Bell, Cog, Package, Users, ShieldCheck, Store, History, Tags, Settings, type LucideIcon } from '@/components/icon';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { moduleForPath } from '@/lib/module-routes';
 import { useCan } from '@/lib/permissions';
+
+const choices: Record<string, { icon: LucideIcon; help: string }> = {
+  '/settings/modules': { icon: Package, help: 'Uygulamada hangi çalışma alanlarının görüneceğini belirler.' },
+  '/settings/marketplaces': { icon: Store, help: 'Pazaryeri hesapları ve bağlantı ayarları.' },
+  '/settings/fees': { icon: Tags, help: 'Satış maliyetlerinde kullanılan kesintileri düzenleyin.' },
+  '/settings/policy': { icon: ShieldCheck, help: 'Satış fiyatı kararlarında kullanılan genel kuralları yönetin.' },
+  '/settings/product-sources': { icon: Package, help: 'Ürün bilgilerinin alındığı kaynakları yönetin.' },
+  '/settings/notifications': { icon: Bell, help: 'Hangi bildirimlerin hangi kanala iletileceğini yönetin.' },
+  '/settings/retention': { icon: History, help: 'Geçmiş kayıtların ne kadar süre saklanacağını belirleyin.' },
+  '/settings/database': { icon: Cog, help: 'Uygulamanın verilerini sakladığı bağlantı ayarları.' },
+  '/license': { icon: ShieldCheck, help: 'Lisans durumunu ve geçerlilik süresini kontrol edin.' },
+  '/settings/users': { icon: Users, help: 'Kimin giriş yapacağını ve hangi işlemleri yapabileceğini yönetin.' },
+  '/settings/update': { icon: Settings, help: 'Kurulu sürümü ve kullanılabilir uygulama güncellemelerini görün.' },
+};
 
 const TABS = [
   { href: '/settings/modules', label: 'Modüller' },
@@ -36,6 +52,26 @@ export function SettingsTabs({ sellerEnabled }: { sellerEnabled: boolean }) {
   const tabs = TABS.filter((tab) => sellerEnabled || moduleForPath(tab.href) !== 'seller').filter(
     (tab) => tab.href !== '/settings/users' || can('users.manage'),
   ).filter((tab) => tab.href !== '/settings/update' || can('settings.manage'));
+  if (pathname === '/settings') {
+    return (
+      <nav aria-label="Ayar bölümleri" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {tabs.map(tab => {
+          const choice = choices[tab.href];
+          return (
+            <div key={tab.href} className="flex items-center gap-2 rounded-xl border border-(--color-border) bg-(--color-surface) pr-4 shadow-(--shadow-card) hover:border-(--color-accent-border)">
+              <Link href={tab.href} className="flex flex-1 items-center gap-3 rounded-xl p-4 text-sm font-semibold hover:text-(--color-accent)">
+                <span className="rounded-lg bg-(--color-hover) p-2 text-(--color-accent)">
+                  <Icon icon={choice?.icon ?? Settings} size={18} />
+                </span>
+                {tab.label}
+              </Link>
+              <Help label={tab.label} text={choice?.help} />
+            </div>
+          );
+        })}
+      </nav>
+    );
+  }
   return (
     // An underline tab bar; the tab you are on is announced (`aria-current`), not only drawn
     // differently (doc 15 rule 8).

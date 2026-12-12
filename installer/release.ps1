@@ -216,6 +216,11 @@ Invoke-Step 'node runtime' {
   Write-Output "Building with $resolved ($running)"
 }
 
+Invoke-Step 'production compatibility - source' {
+  Exec { node (Join-Path $src 'scripts\release\check-runtime.mjs') source $src }
+  Assert-Exit 'Checking runtime sources'
+}
+
 # --- 2. Dependencies --------------------------------------------------------------------------------
 # Keyed by the lockfile and the Node version: a native module built for one ABI is not the same
 # dependency tree under another. Install scripts are skipped on purpose -- better-sqlite3 ships
@@ -298,7 +303,7 @@ try {
 
 # --- 4. Assemble app\ ---------------------------------------------------------------------------------
 # Doc 14 section 8. Everything here moved from build-package.ps1 unchanged in substance.
-$forbiddenInPackage = @('.env*', '*.db', '*.db-wal', '*.db-shm', '*.sqlite', '*.sqlite3', 'secrets.enc.json')
+$forbiddenInPackage = @('.env*', '*.dump', '*.pfx', '*.p12', 'release-signing-key.pem', 'ag-grid.env', '*.db', '*.db-wal', '*.db-shm', '*.sqlite', '*.sqlite3', 'secrets.enc.json')
 
 function Get-PackagedDeveloperState {
   param([Parameter(Mandatory)] [string] $Root, [Parameter(Mandatory)] [string[]] $Patterns)
@@ -508,6 +513,11 @@ $nodeExe = Join-Path $layout 'node\node.exe'
 $appDir = Join-Path $layout 'app'
 $chromiumDir = Join-Path $layout 'chromium'
 
+Invoke-Step 'production compatibility - package' {
+  Exec { & $nodeExe (Join-Path $src 'scripts\release\check-runtime.mjs') package $appDir }
+  Assert-Exit 'Checking packaged application'
+}
+
 # --- 7. Verify the Node ABI matches the native modules ----------------------------------------------
 Invoke-Step 'abi check' {
   $sqliteEntry = Join-Path $appDir 'node_modules\better-sqlite3\lib\index.js'
@@ -548,7 +558,7 @@ if (-not $SkipSmokeTest) {
 
     $logPath = Join-Path $smokeDir 'smoke.log'
     $proc = Start-Process -FilePath $nodeExe -ArgumentList (Join-Path $appDir 'boot.mjs') `
-      -WorkingDirectory $smokeDir -PassThru -NoNewWindow `
+      -WorkingDirectory $smokeDir -PassThru -WindowStyle Hidden `
       -RedirectStandardOutput $logPath -RedirectStandardError "$logPath.err"
     try {
       $healthy = $false

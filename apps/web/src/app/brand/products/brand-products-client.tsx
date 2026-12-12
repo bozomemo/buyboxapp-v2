@@ -12,6 +12,7 @@
  * and never a float anywhere: money is bigint kuruş (CLAUDE.md).
  */
 
+import { Help } from '@/components/field-help';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { barcodeHint } from '@/lib/barcode-hint';
@@ -225,7 +226,7 @@ export function BrandProductsClient() {
       <PageHeader
         title="Stok"
         breadcrumb={[{ label: 'Marka Denetimi' }, { label: 'Stok' }]}
-        description="Kendi ürünleriniz: PSF, min ve max birim başına yazılır; pazaryeri kartları bu ürüne bağlanır."
+        help="Stok ürününü bir veya birden çok pazaryeri kartına bağlayarak fiyatlarını birlikte izleyebilirsiniz."
       />
 
       {notice && <StatusBanner ok={notice.ok} message={notice.message} />}
@@ -234,7 +235,7 @@ export function BrandProductsClient() {
 
       <Section id="brand-products" title="Ürünler">
         <div className="mb-3 flex flex-wrap items-end gap-3">
-          <Field label="Ara (ad veya barkod)">
+          <Field label="Ürün ara">
             <TextInput
               value={text}
               onChange={(e) => setText(e.target.value)}
@@ -267,7 +268,7 @@ export function BrandProductsClient() {
                 setPage(0);
               }}
             />
-            Yalnızca kartı olmayanlar
+            Kartı olmayanlar
           </label>
           <div className="ml-auto">
             <PermissionFieldset permission="catalogue.manage">
@@ -308,7 +309,7 @@ export function BrandProductsClient() {
                   className="w-72"
                 />
               </Field>
-              <Field label="PSF (birim)">
+              <Field label="PSF (birim)" help="Tavsiye edilen perakende satış fiyatı. Stokta tek birim için girilir.">
                 <TextInput
                   value={form.referencePrice}
                   onChange={(e) => setForm({ ...form, referencePrice: e.target.value })}
@@ -316,7 +317,7 @@ export function BrandProductsClient() {
                   className="w-32"
                 />
               </Field>
-              <Field label="Min (birim)">
+              <Field label="Alt sınır" help="Birim fiyat bu değerin altına inince alarm oluşur. Boşsa alt sınır izlenmez.">
                 <TextInput
                   value={form.minPrice}
                   onChange={(e) => setForm({ ...form, minPrice: e.target.value })}
@@ -324,7 +325,7 @@ export function BrandProductsClient() {
                   className="w-32"
                 />
               </Field>
-              <Field label="Max (birim)">
+              <Field label="Üst sınır" help="Ayrı bir üst sınır girmezseniz sistem PSF değerini kullanır.">
                 <TextInput
                   value={form.maxPrice}
                   onChange={(e) => setForm({ ...form, maxPrice: e.target.value })}
@@ -349,7 +350,7 @@ export function BrandProductsClient() {
                   className="w-40"
                 />
               </Field>
-              <Field label="Birim fiyat (KDV dahil)">
+              <Field label="Birim fiyat (KDV dahil)" help="Ürünü satıcıya verdiğiniz KDV dahil birim fiyat. Tahmini kâr hesabında kullanılır.">
                 <TextInput
                   value={form.unitPrice}
                   onChange={(e) => setForm({ ...form, unitPrice: e.target.value })}
@@ -357,7 +358,7 @@ export function BrandProductsClient() {
                   className="w-32"
                 />
               </Field>
-              <Field label="Desi">
+              <Field label="Desi" help="Kargo maliyetini hesaplamak için kullanılan paket ölçüsü. Fiyat alarmını etkilemez.">
                 <TextInput
                   value={form.desi}
                   onChange={(e) => setForm({ ...form, desi: e.target.value })}
@@ -386,12 +387,6 @@ export function BrandProductsClient() {
                 {formError}
               </p>
             )}
-            <p className="mt-2 text-xs text-(--color-muted)">
-              Fiyatlar <strong>birim başına</strong>dır. Üç&apos;lü paket satan bir kart, çarpanıyla
-              ölçeklenerek karşılaştırılır. Max boşsa üst sınır PSF olur. <strong>Birim fiyat</strong>, ürünü
-              satıcılara sattığınız fiyattır (KDV dahil); <strong>desi</strong> ile birlikte yalnızca İlanlar&apos;daki
-              tahmini satıcı kârında kullanılır, alarmı etkilemez.
-            </p>
           </div>
         )}
         </PermissionFieldset>
@@ -414,15 +409,15 @@ export function BrandProductsClient() {
             <TableFrame>
               <table className="w-full text-sm">
                 <thead className={STICKY_HEAD}>
-                  <tr className="text-left">
-                    <th className="p-2">Ürün</th>
-                    <th className="p-2">PSF</th>
+                  <tr className="text-left whitespace-nowrap">
+                    <th className="min-w-56 p-2">Ürün</th>
+                    <th className="p-2">PSF<Help label="PSF" text="Tavsiye edilen perakende satış fiyatı. Stokta tek birim için girilir." /></th>
                     <th className="p-2">Min</th>
-                    <th className="p-2">Üst sınır</th>
+                    <th className="p-2">Üst sınır<Help label="Üst sınır" text="Ayrı bir üst sınır girmezseniz sistem PSF değerini kullanır." /></th>
                     <th className="p-2">Barkod</th>
-                    <th className="p-2">Birim fiyat</th>
-                    <th className="p-2">Desi</th>
-                    <th className="p-2">Kart</th>
+                    <th className="p-2">Birim fiyat<Help label="Birim fiyat" text="Ürünü satıcıya verdiğiniz KDV dahil birim fiyat. Tahmini kâr hesabında kullanılır." /></th>
+                    <th className="p-2">Desi<Help label="Desi" text="Kargo maliyetini hesaplamak için kullanılan paket ölçüsü. Fiyat alarmını etkilemez." /></th>
+                    <th className="p-2">Kart<Help label="Kart" text="Bu stok ürününe bağladığınız pazaryeri kartlarının sayısı." /></th>
                     <th className="p-2">Kaynak</th>
                     <th className="p-2">Güncellendi</th>
                     <th className="p-2" />

@@ -23,6 +23,7 @@
  * tariff. Reporting only. A row that cannot be estimated says which input is missing.
  */
 
+import { Help } from '@/components/field-help';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { DEFAULT_PAGE_SIZE, Pagination, STICKY_HEAD, TableFrame } from '@/components/table';
@@ -217,12 +218,12 @@ export function BrandListingsClient() {
       <PageHeader
         title="İlanlar"
         breadcrumb={[{ label: 'Marka Denetimi' }, { label: 'İlanlar' }]}
-        description="Ürünlerinize bağlı kartlar ve yıldızladığınız kartlar. Yarım saatte bir taranır; fiyatlar bandınızla karşılaştırılır."
+        help="Stokla eşleştirdiğiniz veya yıldızladığınız kartları gösterir. Fiyat durumu son taramaya aittir."
       />
 
       <Section
         id="brand-listings"
-        title="Kartlar"
+        title="Pazaryeri kartları"
         action={
           <a
             className="text-sm underline"
@@ -234,7 +235,7 @@ export function BrandListingsClient() {
         }
       >
         <div className="mb-3 flex flex-wrap items-end gap-3">
-          <Field label="Ara (kart adı veya ürün kodu)">
+          <Field label="İlan ara">
             <TextInput
               value={text}
               onChange={(e) => setText(e.target.value)}
@@ -274,34 +275,15 @@ export function BrandListingsClient() {
         </div>
 
         {rows !== null && rows.length > 0 && (
-          <p className="mb-2 text-sm">
-            {breaches.length === 0 && known.length === 0 ? null : breaches.length === 0 ? (
-              <span className="text-(--color-muted)">
-                {unknown.length > 0
-                  ? 'Bu sayfadaki bilinen kartların hiçbiri bandın dışında değil.'
-                  : 'Bu sayfadaki kartların hiçbiri bandın dışında değil.'}
-              </span>
-            ) : (
-              <span className="text-(--color-warning)">
-                Bu sayfada <strong>{formatNumber(breaches.length)}</strong> kart bandın dışında.
-              </span>
-            )}{' '}
-            {unknown.length > 0 && (
-              <span className="text-(--color-warning)">
-                {`${formatNumber(unknown.length)} kartın bant durumu henüz bilinmiyor — bu kartlara henüz bakılmadı ya da buybox fiyatı okunamadı.`}{' '}
-              </span>
-            )}
-            {atLoss.length > 0 && (
-              <span className="text-(--color-danger)">
-                <strong>{formatNumber(atLoss.length)}</strong> kartta buybox satıcısı tahmini maliyetinin altında
-                satıyor.{' '}
-              </span>
-            )}
-            <span className="text-(--color-muted)">
-              Bir kartın son bakışı eskiyse durum o eski bakışa aittir — tarama turunu İşler ekranından
-              görebilirsiniz.
-            </span>
-          </p>
+          <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-(--color-border) bg-(--color-surface) px-3 py-2 text-sm tabular-nums">
+            <span className="text-(--color-muted)">Bu sayfada</span>
+            {known.length > 0 && <span><strong>{formatNumber(known.length - breaches.length)}</strong> sınırlar içinde</span>}
+            {known.length > 0 && <span className={breaches.length ? 'text-(--color-warning)' : ''}><strong>{formatNumber(breaches.length)}</strong> sınır dışında</span>}
+            {unknown.length > 0 && <span><strong>{formatNumber(unknown.length)}</strong> belirsiz<Help label="Belirsiz" text="Henüz tarama yok veya buybox fiyatı okunamadı." /></span>}
+            {rows.length > known.length + unknown.length && <span>{formatNumber(rows.length - known.length - unknown.length)} eşleşmemiş</span>}
+            {atLoss.length > 0 && <span className="text-(--color-danger)">{formatNumber(atLoss.length)} tahmini maliyetin altında</span>}
+            <Link className="ml-auto text-(--color-link) hover:underline" href="/brand/profit">Kâr Ayarları →</Link>
+          </div>
         )}
 
         {actionError && (
@@ -330,40 +312,28 @@ export function BrandListingsClient() {
             <TableFrame>
               <table className="w-full text-sm">
                 <thead className={STICKY_HEAD}>
-                  <tr className="text-left">
+                  <tr className="text-left whitespace-nowrap">
                     <th className="p-2" aria-label="Favori" />
-                    <th className="p-2">Kart</th>
-                    <th className="p-2">Stok ürünü</th>
-                    <th className="p-2">Çarpan</th>
-                    <th className="p-2">Buybox satıcı</th>
-                    <th className="p-2 text-right">Buybox fiyat</th>
-                    <th className="p-2 text-right" title="Buybox fiyatı ÷ çarpan — yalnızca okumak için">
-                      Birim buybox
-                    </th>
-                    <th className="p-2 text-right">PSF</th>
+                    <th className="min-w-56 p-2">Kart</th>
+                    <th className="min-w-48 p-2">Stok ürünü</th>
+                    <th className="p-2">Çarpan<Help label="Çarpan" text="Bir paketteki ürün adedi. Örneğin üçlü paket için 3 girin. Kartın fiyat sınırları bu sayı ile çarpılır." /></th>
+                    <th className="min-w-32 p-2">Buybox satıcı</th>
+                    <th className="p-2 text-right">Buybox fiyat<Help label="Buybox fiyat" text="Ürün sayfasında sepete eklerken öne çıkan teklifin fiyatı. En düşük fiyattan farklı olabilir." /></th>
+                    <th className="p-2 text-right">Birim buybox<Help label="Birim buybox" text="Buybox fiyatının paketteki ürün adedine bölünmüş hâli. Alarm için birim sınır paket adediyle çarpılır." /></th>
+                    <th className="p-2 text-right">PSF<Help label="PSF" text="Tavsiye edilen perakende satış fiyatı. Stokta tek birim için girilir." /></th>
                     <th className="p-2 text-right">Min</th>
                     <th className="p-2 text-right">Üst sınır</th>
                     <th className="p-2">Durum</th>
-                    <th className="p-2" title="Alarmlar ekranındaki açık ihlalin ne zamandır sürdüğü">
-                      Açık ihlal
-                    </th>
+                    <th className="p-2">Açık ihlal<Help label="Açık ihlal" text="Fiyatın ne zamandır belirlediğiniz sınırların dışında kaldığını gösterir." /></th>
                     <th
                       className="p-2 text-right"
-                      title="Komisyon tarifesine göre, buybox fiyatının düştüğü kademe; tarifesi olmayan üründe Kâr Ayarları’ndaki varsayılan komisyon"
-                    >
-                      Komisyon
-                    </th>
+                     >Komisyon<Help label="Komisyon" text="Fiyata uygun tarife uygulanır. Tarife yoksa Kâr Ayarları içindeki varsayılan oran kullanılır." /></th>
                     <th
                       className="p-2 text-right"
-                      title="Buybox satıcısının tahmini kârı — raporlama amaçlı tahmindir"
-                    >
-                      Tahmini kâr
-                    </th>
-                    <th className="p-2 text-right" title="Satıcının kâr etmeye başladığı en düşük fiyat">
-                      0 kâr fiyatı
-                    </th>
+                     >Tahmini kâr<Help label="Tahmini kâr" text="Satış fiyatından ürün maliyeti, komisyon, kargo, operasyon ve sabit bedel düşülür. Hücre üzerinde ayrıntıları görebilirsiniz." /></th>
+                    <th className="p-2 text-right">0 kâr fiyatı<Help label="0 kâr fiyatı" text="Satış gelirinin tahmini maliyeti karşıladığı en düşük fiyat." /></th>
                     <th className="p-2 text-right">Satıcı</th>
-                    <th className="p-2">Son bakış</th>
+                    <th className="p-2">Son kontrol</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -523,19 +493,6 @@ export function BrandListingsClient() {
               }}
               label="ilan"
             />
-            <p className="mt-2 text-xs text-(--color-muted)">
-              <strong>Birim buybox</strong> yalnızca okumak içindir: buybox fiyatının çarpana bölünmüş,
-              yuvarlanmış hâli. Karar verirken sistem bölmez — eşiği çarpar, yani ×6 bir kart tam olarak
-              PSF&apos;nin altı katıyla karşılaştırılır. <strong>Durum</strong> son başarılı bakışa aittir;
-              okunamayan bir sayfa &quot;bilinmiyor&quot;dur, ihlal değil. <strong>Tahmini kâr</strong>,
-              buybox satıcısının bu fiyattan ne kazandığının tahminidir: buybox fiyatı − komisyon − kargo −
-              operasyon − sabit satış bedeli − birim fiyat. Ayrıntı için hücrenin üzerine gelin; desi tablosu
-              ve komisyon tarifesi{' '}
-              <Link className="underline" href="/brand/profit">
-                Kâr Ayarları
-              </Link>{' '}
-              ekranındadır.
-            </p>
           </>
         )}
       </Section>

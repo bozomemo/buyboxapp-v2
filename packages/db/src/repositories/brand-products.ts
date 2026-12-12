@@ -1260,12 +1260,53 @@ export async function cardLinksOfProducts(
   return out;
 }
 
+const TOLERANCE_PREFIX = 'brandAudit.productTolerance.';
+
+export function productToleranceKey(id: string): string {
+  return TOLERANCE_PREFIX + id;
+}
+
+export function productTolerance(value: string | null | undefined): number | null {
+  if (value == null || !value.trim()) return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null;
+}
+
+/** Only the relevant settings. A missing key or an explicit reset inherits the global threshold. */
+export async function productTolerances(appDb: AppDatabase, productIds: readonly string[]) {
+  const keys = [...new Set(productIds.map(productToleranceKey))];
+  const result = new Map<string, number>();
+  for (let start = 0; start < keys.length; start += LOOKUP_CHUNK) {
+    const chunk = keys.slice(start, start + LOOKUP_CHUNK);
+    const rows = await withDialect(appDb, {
+      sqlite: (db) => {
+        const settings = sqliteSchema.appSettings;
+        return db.select({ key: settings.key, value: settings.value }).from(settings).where(inArray(settings.key, chunk));
+      },
+      postgres: (db) => {
+        const settings = postgresSchema.appSettings;
+        return db.select({ key: settings.key, value: settings.value }).from(settings).where(inArray(settings.key, chunk));
+      },
+      mysql: (db) => {
+        const settings = mysqlSchema.appSettings;
+        return db.select({ key: settings.key, value: settings.value }).from(settings).where(inArray(settings.key, chunk));
+      },
+    });
+    for (const row of rows) {
+      const value = productTolerance(row.value);
+      if (value !== null) result.set(row.key.slice(TOLERANCE_PREFIX.length), value);
+    }
+  }
+  return result;
+}
+
 /**
  * One write the import will make. The list is built outside the transaction and applied inside
  * it, so the transaction holds nothing but inserts and updates — the same shape on all three
  * engines, and short enough that SQLite's synchronous transaction can run it whole.
  */
 export type ImportWrite =
+  | { readonly op: 'setTolerance'; readonly productId: string; readonly value: number | null; readonly at: number; readonly actor: string; readonly auditId: string }
   | { readonly op: 'insertProduct'; readonly row: BrandProductRow }
   | {
       readonly op: 'updateProduct';
@@ -1305,6 +1346,21 @@ export async function applyBrandProductImport(
     db.transaction((tx) => {
       for (const write of writes) {
         switch (write.op) {
+          case 'setTolerance': {
+            const entry = {
+              key: productToleranceKey(write.productId),
+              value: JSON.stringify(write.value),
+              updatedBy: write.actor,
+              updatedAt: write.at,
+            };
+            const previous = tx.select().from(sqliteSchema.appSettings).where(eq(sqliteSchema.appSettings.key, entry.key)).get();
+            tx.insert(sqliteSchema.appSettings).values(entry).onConflictDoUpdate({ target: sqliteSchema.appSettings.key, set: entry }).run();
+            tx.insert(sqliteSchema.settingsAudit).values({
+              id: write.auditId, entity: 'app_settings', entityId: entry.key, field: 'value',
+              oldValue: previous?.value ?? null, newValue: entry.value, changedBy: entry.updatedBy, changedAt: entry.updatedAt,
+            }).run();
+            break;
+          }
           case 'insertProduct':
             tx.insert(sqliteSchema.brandProducts).values(write.row).run();
             break;
@@ -1337,6 +1393,21 @@ export async function applyBrandProductImport(
     await db.transaction(async (tx) => {
       for (const write of writes) {
         switch (write.op) {
+          case 'setTolerance': {
+            const entry = {
+              key: productToleranceKey(write.productId),
+              value: JSON.stringify(write.value),
+              updatedBy: write.actor,
+              updatedAt: write.at,
+            };
+            const previous = (await tx.select().from(postgresSchema.appSettings).where(eq(postgresSchema.appSettings.key, entry.key)).limit(1))[0];
+            await tx.insert(postgresSchema.appSettings).values(entry).onConflictDoUpdate({ target: postgresSchema.appSettings.key, set: entry });
+            await tx.insert(postgresSchema.settingsAudit).values({
+              id: write.auditId, entity: 'app_settings', entityId: entry.key, field: 'value',
+              oldValue: previous?.value ?? null, newValue: entry.value, changedBy: entry.updatedBy, changedAt: entry.updatedAt,
+            });
+            break;
+          }
           case 'insertProduct':
             await tx.insert(postgresSchema.brandProducts).values(write.row);
             break;
@@ -1368,7 +1439,22 @@ export async function applyBrandProductImport(
   await db.transaction(async (tx) => {
     for (const write of writes) {
       switch (write.op) {
-        case 'insertProduct':
+        case 'setTolerance': {
+            const entry = {
+              key: productToleranceKey(write.productId),
+              value: JSON.stringify(write.value),
+              updatedBy: write.actor,
+              updatedAt: write.at,
+            };
+            const previous = (await tx.select().from(mysqlSchema.appSettings).where(eq(mysqlSchema.appSettings.key, entry.key)).limit(1))[0];
+            await tx.insert(mysqlSchema.appSettings).values(entry).onDuplicateKeyUpdate({ set: entry });
+            await tx.insert(mysqlSchema.settingsAudit).values({
+              id: write.auditId, entity: 'app_settings', entityId: entry.key, field: 'value',
+              oldValue: previous?.value ?? null, newValue: entry.value, changedBy: entry.updatedBy, changedAt: entry.updatedAt,
+            });
+            break;
+          }
+          case 'insertProduct':
           await tx.insert(mysqlSchema.brandProducts).values(write.row);
           break;
         case 'updateProduct':

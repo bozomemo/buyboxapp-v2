@@ -171,6 +171,8 @@ export interface AuditSellerFacts {
  * an afternoon at half price vanish into a fortnight of compliance.
  */
 export interface AuditReferenceViolation {
+  /** A product-level percentage takes priority, including an explicit zero. */
+  readonly tolerance?: number;
   readonly marketplaceCode: string;
   readonly sellerRef: string;
   readonly sellerName: string;
@@ -456,7 +458,7 @@ export function deriveAuditFindings(
     if (violation.unitReferencePrice <= 0n || !isValidUnitMultiplier(violation.unitMultiplier)) continue;
     const referencePrice = scaleToCard(violation.unitReferencePrice, violation.unitMultiplier);
     const shortfallPct = Number(((referencePrice - violation.lowestPrice) * 10_000n) / referencePrice) / 100;
-    if (shortfallPct <= t.referenceBelowPct) continue;
+    if (shortfallPct <= (violation.tolerance ?? t.referenceBelowPct)) continue;
     findings.push({
       kind: 'belowReferencePrice',
       id: `belowReferencePrice::${violation.marketplaceCode}::${violation.sellerRef}::${violation.trackedProductId}`,

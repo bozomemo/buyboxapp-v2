@@ -395,6 +395,7 @@ function buildVerdict(data: DashboardData, attention: Attention[]): Verdict {
  * anyone touching anything.
  */
 function DashboardVerdict({
+  systemStatus,
   verdict,
   data,
   health,
@@ -402,6 +403,7 @@ function DashboardVerdict({
   onRefresh,
   refreshing,
 }: {
+  systemStatus: boolean;
   verdict: Verdict;
   data: DashboardData;
   health: HealthData | undefined;
@@ -414,7 +416,7 @@ function DashboardVerdict({
       tone={verdict.tone}
       title={verdict.headline}
       detail={verdict.detail}
-      level={1}
+      level={systemStatus ? 2 : 1}
       action={
         <div className="flex items-center gap-2 text-xs text-(--color-muted)">
           <span title={formatDateTime(lastLoadedAt)}>Son güncelleme {formatTime(lastLoadedAt)}</span>
@@ -428,7 +430,7 @@ function DashboardVerdict({
           without the others. "İşler çalışıyor" alone says nothing about whether money is moving,
           and neither says anything if the worker is not ticking. */}
       <Chip tone={data.systemPaused ? 'neutral' : 'ok'} dot>
-        İşler: {data.systemPaused ? 'duraklatıldı' : 'çalışıyor'}
+        {systemStatus ? 'Genel durdurma ' + (data.systemPaused ? 'açık' : 'kapalı') : 'İşler: ' + (data.systemPaused ? 'duraklatıldı' : 'çalışıyor')}
       </Chip>
       {(data.modules?.seller ?? true) && (
         <Chip tone={data.globalKillSwitchEngaged ? 'neutral' : 'warn'} dot>
@@ -441,7 +443,7 @@ function DashboardVerdict({
           dot
           title={health.worker.databaseTarget ? `Worker veritabanı: ${health.worker.databaseTarget}` : undefined}
         >
-          Worker: {health.worker.running ? 'çalışıyor' : 'durmuş'}
+          {systemStatus ? 'Arka plan hizmeti' : 'Worker:'} {health.worker.running ? 'çalışıyor' : 'durmuş'}
         </Chip>
       )}
     </VerdictBanner>
@@ -1167,7 +1169,9 @@ function EventLogSection({ events }: { events: AppEvent[] }) {
 
 // --- Screen ---------------------------------------------------------------------------------
 
-export function DashboardClient() {
+export function DashboardClient({ systemStatus = false }: { systemStatus?: boolean } = {}) {
+  const [jobs, setJobs] = useState<{ enabled: number; total: number }>();
+  const statusHeader = <PageHeader title="Sistem Durumu" help="Arka plan hizmeti çalışsa da zamanlı işler kapalı olabilir. Hangi işlerin etkin olduğunu İşler ekranında görebilirsiniz." />;
   const [data, setData] = useState<DashboardData | undefined>();
   /** Best-effort: `/api/health` failing must not blank a working dashboard. */
   const [health, setHealth] = useState<HealthData | undefined>();
@@ -1194,8 +1198,15 @@ export function DashboardClient() {
       .then((res) => (res.ok ? res.json() : undefined))
       .then((h: HealthData | undefined) => setHealth(h))
       .catch(() => setHealth(undefined));
-    void Promise.all([dashboard, healthCheck]).then(() => setRefreshing(false));
-  }, []);
+    const schedule = systemStatus && fetch('/api/jobs')
+      .then((res) => res.ok ? res.json() : undefined)
+      .then((payload?: { jobs: { enabled: boolean; moduleDisabled?: boolean }[] }) =>
+        setJobs(payload ? {
+          enabled: payload.jobs.filter(job => job.enabled && !job.moduleDisabled).length, total: payload.jobs.length,
+        } : undefined))
+      .catch(() => setJobs(undefined));
+    void Promise.all([dashboard, healthCheck, schedule]).then(() => setRefreshing(false));
+  }, [systemStatus]);
 
   useEffect(() => {
     load();
@@ -1209,9 +1220,9 @@ export function DashboardClient() {
   if (error && !data) {
     return (
       <div className="space-y-4">
-        <PageHeader title="Panel" />
+        {systemStatus ? statusHeader : <PageHeader title="Panel" />}
         <ErrorState
-          title="Panel verisi yüklenemedi"
+          title={systemStatus ? 'Sistem durumu yüklenemedi' : 'Panel verisi yüklenemedi'}
           message={`Sunucuya ulaşılamadı (${error}). Sistemin durumu hakkında bu ekranda hiçbir şey söylenemez — çalışıyor da olabilir, durmuş da.`}
           onRetry={load}
           retrying={refreshing}
@@ -1223,7 +1234,7 @@ export function DashboardClient() {
   if (!data) {
     return (
       <div className="space-y-4">
-        <PageHeader title="Panel" />
+        {systemStatus ? statusHeader : <PageHeader title="Panel" />}
         <p aria-live="polite" className="text-(--color-muted)">
           Sistem durumu okunuyor…
         </p>
@@ -1240,7 +1251,16 @@ export function DashboardClient() {
 
   return (
     <div className="space-y-8">
+      {systemStatus && <>
+        {statusHeader}
+        <div className="flex flex-wrap gap-4 text-sm text-(--color-link)">
+          <Link href="/">← Panele dön</Link>
+          <Link href="/jobs">{jobs ? `İş ayarları · ${jobs.enabled} açık, ${jobs.total - jobs.enabled} kapalı` : 'İş ayarlarını incele'} →</Link>
+          <Link href="/events">Olayları aç →</Link>
+        </div>
+      </>}
       <DashboardVerdict
+        systemStatus={systemStatus}
         verdict={verdict}
         data={data}
         health={health}
@@ -1260,7 +1280,7 @@ export function DashboardClient() {
 
       {/* Under the stale-refresh warning, not above it: that warning says "the information below"
           is as of the last good read, and these are the numbers it most needs to qualify. */}
-      {modules.brand && (data.brandAudit || data.bandAlarm) && (
+      {!systemStatus && modules.brand && (data.brandAudit || data.bandAlarm) && (
         <BrandStatRow audit={data.brandAudit} bandAlarm={data.bandAlarm ?? null} />
       )}
 
@@ -1332,7 +1352,7 @@ export function DashboardClient() {
         </>
       )}
 
-      {modules.brand && data.brandAudit && <BrandAuditSection audit={data.brandAudit} />}
+      {!systemStatus && modules.brand && data.brandAudit && <BrandAuditSection audit={data.brandAudit} />}
 
       <EventLogSection events={data.alerts} />
     </div>

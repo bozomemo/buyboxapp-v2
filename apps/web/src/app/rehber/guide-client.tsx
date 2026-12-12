@@ -23,21 +23,23 @@ export function GuideClient({ topics }: { topics: readonly GuideListItem[] }) {
 
   return (
     <div className="space-y-6">
-      <div className="max-w-md">
+      <div className="flex flex-wrap items-center gap-3">
         <TextInput
           icon={Search}
+          className="w-full max-w-md"
           type="search"
           aria-label="Rehberde ara"
-          placeholder="Rehberde ara… (ör. şifre, rakip, alarm)"
+          placeholder="Konu ara · ör. satıcı, alarm, barkod"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
+        <span role="status" className="text-sm text-(--color-muted)">{shown.length} konu</span>
       </div>
 
       {shown.length === 0 && (
         <EmptyState
           message="Sonuç bulunamadı."
-          reason="Başka bir kelime deneyin ya da aşağıdaki Sık Sorulanlar ve Sorun Giderme bölümlerine bakın."
+          reason="Daha kısa bir kelime deneyin."
         />
       )}
 
@@ -66,7 +68,7 @@ export function GuideClient({ topics }: { topics: readonly GuideListItem[] }) {
                 key={section}
                 className="rounded-xl border border-(--color-border) bg-(--color-surface) p-4"
               >
-                <h2 className="mb-3 text-sm font-bold">{SECTION_LABELS[section]}</h2>
+                <h2 className="mb-3 text-sm font-bold">{SECTION_LABELS[section]} <span className="ml-1 text-xs font-medium text-(--color-muted)">{inSection.length}</span></h2>
                 <ul className="space-y-1.5 text-sm">
                   {inSection.map((t) => (
                     <li key={t.id}>

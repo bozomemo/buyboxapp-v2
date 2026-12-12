@@ -1,0 +1,51 @@
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: -3px -3px -3px 1px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  cursor: help;
+  color: var(--color-muted);
+  background: transparent;
+  line-height: 1;
+}
+.trigger:hover,
+.trigger[aria-expanded='true'],
+.trigger:focus-visible {
+  color: var(--color-accent);
+  background: var(--color-hover);
+}
+.trigger:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+.tip {
+  position: fixed;
+  z-index: 10000;
+  width: min(296px, calc(100vw - 24px));
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  color: var(--color-text);
+  background: var(--color-surface);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 18%);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.55;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow: auto;
+  text-align: left;
+}
+.tip strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 650;
+  margin-bottom: 3px;
+}

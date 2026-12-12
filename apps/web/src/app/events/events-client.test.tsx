@@ -51,9 +51,9 @@ describe('EventsClient', () => {
 
     render(<EventsClient />);
 
-    const level = await screen.findByRole('combobox', { name: 'En düşük seviye' });
+    const level = await screen.findByRole('combobox', { name: 'Önem düzeyi' });
     expect(level.className).toContain('h-9');
-    expect(level.closest('label')?.parentElement?.className).toContain('flex-wrap');
+    expect(level.parentElement?.parentElement?.className).toContain('flex-wrap');
   });
 
   it('populated: shows an event row with its translated level and code', async () => {

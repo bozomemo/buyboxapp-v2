@@ -1,5 +1,6 @@
 'use client';
 
+import { Help } from '@/components/field-help';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -159,9 +160,7 @@ export function EventsClient() {
       <PageHeader
         title="Olaylar"
         breadcrumb={[{ label: 'Sistem' }, { label: 'Olaylar' }]}
-        description="Arka plan işlerinin ve pazaryeri entegrasyonlarının teknik günlüğü. İleri düzey bilgidir —
-          bir işin genel durumu için İşler ekranını kullanın; burası bir olayın tam olarak ne zaman ve
-          neden yaşandığını aramak içindir."
+        help="Bir işlemin ne zaman ve neden hata verdiğini araştırın. Genel çalışma durumuna İşler ekranından ulaşabilirsiniz."
       />
 
       {error && (
@@ -172,20 +171,20 @@ export function EventsClient() {
 
       <Section id="events-filter-heading" title="Filtrele" card>
         <div className="flex flex-wrap items-end gap-3">
-          <label className="flex flex-col gap-1 text-xs text-(--color-muted)">
-            En düşük seviye
-            <Select
+          <div className="flex flex-col gap-1 text-xs text-(--color-muted)">
+            <span><label htmlFor="event-level">Önem düzeyi</label><Help label="Önem düzeyi" text="Seçtiğiniz düzey ve daha önemli kayıtlar gösterilir. Uyarıları seçerseniz hatalar da listelenir." /></span>
+            <Select id="event-level"
               value={minLevel}
               onChange={(e) => setMinLevel(e.target.value)}
               options={[
                 { value: '', label: 'Tümü' },
-                { value: 'debug', label: 'debug ve üzeri' },
-                { value: 'info', label: 'bilgi ve üzeri' },
-                { value: 'warn', label: 'uyarı ve üzeri' },
-                { value: 'error', label: 'yalnızca hata' },
+                { value: 'debug', label: 'Ayrıntılı kayıtlar ve üzeri' },
+                { value: 'info', label: 'Bilgi ve üzeri' },
+                { value: 'warn', label: 'Uyarı ve üzeri' },
+                { value: 'error', label: 'Yalnızca hata' },
               ]}
             />
-          </label>
+          </div>
           <label className="flex flex-col gap-1 text-xs text-(--color-muted)">
             Pazaryeri
             <Select
@@ -198,14 +197,14 @@ export function EventsClient() {
               ]}
             />
           </label>
-          <label className="flex flex-col gap-1 text-xs text-(--color-muted)">
-            Kod
-            <TextInput
+          <div className="flex flex-col gap-1 text-xs text-(--color-muted)">
+            <span><label htmlFor="event-code">Olay kodu</label><Help label="Olay kodu" text="Belirli bir olay türünü bulmak için kodu veya kodun bir bölümünü yazın. Örneğin Failed." /></span>
+            <TextInput id="event-code"
               value={code}
               onChange={(e) => setCode(e.target.value)}
               placeholder="ör. Failed, Halted"
             />
-          </label>
+          </div>
           <label className="relative flex flex-col gap-1 text-xs text-(--color-muted)">
             İlan
             <TextInput

@@ -1,8 +1,14 @@
 'use client';
 
+import { Help } from '@/components/field-help';
+import { DateFilter } from '@/components/brand-date/date-filter';
+import { useSearchParams } from 'next/navigation';
+import { isRange, recentMonth } from '@/components/brand-date/dates';
+import { formatPercent } from '@/lib/format';
+
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { PriceChart } from '@/components/price-chart';
+import { PriceChart } from './end-label-chart';
 import { STICKY_HEAD, TableFrame } from '@/components/table';
 import { Download } from '@/components/icon';
 import { Ago, Button, buttonClass, Chip, EmptyState, ErrorState, LoadingState, PageHeader } from '@/components/ui';
@@ -12,12 +18,78 @@ import { labelOf, MARKETPLACE_LABELS, STATUS_LABELS } from '@/lib/labels';
 import { lookAnnotations } from '@/lib/price-chart-series';
 import { marketplaceProductUrl } from '@/lib/product-url';
 
+type BuyboxHolder = { key: string; name: string; count: number };
+const shareColors = ['#4472c4','#ed7d31','#87939f','#e6ad19','#5599c9','#70a453','#345785','#a75627','#775ca3','#3b9393'];
+
+function useInitialChartRange() {
+  const params = useSearchParams();
+  return useState(() => {
+    const from = params.get('from') ?? '';
+    const to = params.get('to') ?? '';
+    return isRange(from,to) ? {from,to} : recentMonth();
+  });
+}
+
+function BuyboxShare({ id }: { id: string }) {
+  const [range, setRange] = useInitialChartRange();
+  const [attempt, setAttempt] = useState(0);
+  const url = '/api/tracked-products/' + encodeURIComponent(id) + '?' + new URLSearchParams({ view: 'buybox-share', ...range });
+  const [result, setResult] = useState<{ url: string; holders?: BuyboxHolder[]; failed?: boolean } | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    setResult(null);
+    async function read() {
+      try {
+        const response = await fetch(url, { signal: controller.signal });
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (!controller.signal.aborted) setResult({ url, holders: data.holders });
+      } catch {
+        if (!controller.signal.aborted) setResult({ url, failed: true });
+      }
+    }
+    void read();
+    return () => controller.abort();
+  }, [url, attempt]);
+
+  const rows = result?.url === url ? result.holders : undefined;
+  const total = rows?.reduce((sum, row) => sum + row.count, 0) ?? 0;
+  let offset = 0;
+  const slices = rows?.map((row, i) => {
+    const start = offset;
+    offset += row.count;
+    const color = shareColors[i] ?? `hsl(${(i * 137.5) % 360} 52% 48%)`;
+    return { ...row, color, stop: `${color} ${start / total * 100}% ${offset / total * 100}%` };
+  });
+  return <section aria-label="Buybox’ta bulunma oranı" className="min-w-0 border-t border-(--color-border) pt-4 xl:border-t-0 xl:border-l xl:pl-5 xl:pt-0">
+    <h3 className="mb-2 text-[15px] font-semibold">Buybox’ta bulunma oranı<Help label="Buybox’ta bulunma oranı" text="Her mağazanın seçilen dönemde öne çıktığı kayıtların payı. Satıcısı belirlenemeyen kayıtlar hesaba katılmaz." /></h3>
+    <div className="mb-3 xl:[&_[role=dialog]]:right-0 xl:[&_[role=dialog]]:left-auto"><DateFilter range={range} onChange={setRange} /></div>
+    {result?.url === url && result.failed ? <p role="alert">Grafik yüklenemedi. <Button type="button" variant="ghost" size="sm" onClick={() => setAttempt(n => n + 1)}>Tekrar dene</Button></p>
+      : !slices ? <p role="status">Grafik yükleniyor…</p>
+      : !total ? <p className="text-sm text-(--color-muted)">Bu dönemde buybox satıcısı belirlenen kayıt yok.</p>
+      : <>
+        <div className="flex items-center gap-4">
+          <div aria-hidden="true" className="aspect-square w-1/3 max-w-36 shrink-0 rounded-full" style={{background: 'conic-gradient(' + slices.map(s => s.stop).join(',') + ')'}} />
+          <ul aria-label="Satıcı payları" className="max-h-40 min-w-0 flex-1 space-y-1 overflow-y-auto text-xs">
+            {slices.map(s => <li key={s.key} className="flex items-baseline gap-2" title={s.count + ' / ' + total + ' kayıt'}>
+              <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{background:s.color}} />
+              <span className="min-w-0 flex-1 break-words">{s.name}</span><b>{formatPercent(100 * s.count / total)}</b>
+            </li>)}
+          </ul>
+        </div>
+        <p className="mt-2 text-xs text-(--color-muted)">{formatNumber(total)} kayıt</p>
+      </>}
+  </section>;
+}
+
+
 interface SellerPoint {
   observedAt: number;
   rank: number | null;
   price: string | null;
   finalPrice: string | null;
   offeredStock: number | null;
+  stockFromHepsiburada?: boolean;
   /** `null` is unknown — an older row, or a look that failed. Never rendered as "no promotion". */
   sellerRating: number | null;
   dispatchTime: number | null;
@@ -42,6 +114,7 @@ interface Detail {
     id: string;
     marketplaceCode: string;
     productRef: string;
+    unitPsf: string | null;
     productUrl: string;
     label: string;
     isActive: boolean;
@@ -63,6 +136,22 @@ interface Detail {
  * the same look rows (`summariseLooks` / `seriesBySeller`), so the timestamps are equal, not
  * merely close. A failed look contributes no price — a gap, never a zero.
  */
+function PeriodPriceChart({id}:{id:string}){
+  const [range,setRange]=useInitialChartRange();
+  const [result,setResult]=useState<{url:string;data?:Detail;failed?:boolean}>();
+  const url='/api/tracked-products/'+encodeURIComponent(id)+'?'+new URLSearchParams({view:'price-history',...range});
+  useEffect(()=>{
+    const ac=new AbortController();
+    fetch(url,{signal:ac.signal}).then(async r=>{if(!r.ok)throw Error();const data=await r.json();if(!ac.signal.aborted)setResult({url,data});})
+      .catch(()=>{if(!ac.signal.aborted)setResult({url,failed:true});});
+    return ()=>ac.abort();
+  },[url]);
+  const current=result?.url===url?result:undefined;
+  return <><DateFilter range={range} onChange={setRange}/>
+    {!current?<p role="status">Grafik yükleniyor…</p>:current.failed?<p role="alert">Fiyat geçmişi yüklenemedi.</p>:
+    current.data?.looks.length?<BuyboxChart looks={current.data.looks} sellers={current.data.sellers}/>:<p>Bu dönemde fiyat kaydı yok.</p>}</>;
+}
+
 function BuyboxChart({ looks, sellers }: { looks: Detail['looks']; sellers: Seller[] }) {
   const { buyboxSeller, secondPrice } = lookAnnotations(sellers);
 
@@ -233,7 +322,14 @@ export function TrackedProductDetailClient({ id }: { id: string }) {
         <h2 id="now-heading" className="mb-3 text-[15px] font-semibold">
           Şu An
         </h2>
+        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(19rem,2fr)]">
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          {product.unitPsf != null && (
+            <div>
+              <div className="text-xs text-(--color-muted)">Stok ürünü · Birim PSF</div>
+              <div className="text-lg">{formatMoney(BigInt(product.unitPsf))}</div>
+            </div>
+          )}
           <div>
             <div className="text-xs text-(--color-muted)">Buybox Satıcı</div>
             <div className="text-lg">{buybox?.sellerName || '—'}</div>
@@ -272,7 +368,7 @@ export function TrackedProductDetailClient({ id }: { id: string }) {
                 değişti. Faz 4'ten beri bakış ancak teklif seti kıpırdadığında kaydediliyor,
                 yani fiyatı bir haftadır sabit olan ürün "bir haftadır bakılmamış" gibi
                 okunurdu — okunmasın diye ikisi ayrı gösteriliyor. */}
-            <div className="text-xs text-(--color-muted)">Son Bakış</div>
+            <div className="text-xs text-(--color-muted)">Son kontrol<Help label="Son kontrol" text="Ürünün en son kontrol edildiği zaman. Teklifler değişmediyse son değişiklik daha eski olabilir." /></div>
             <div className="text-sm">
               <Ago at={product.lastScrapedAt} never="henüz taranmadı" />
               {latestLook && latestLook.status !== 'ok' && (
@@ -287,6 +383,8 @@ export function TrackedProductDetailClient({ id }: { id: string }) {
               </div>
             )}
           </div>
+        </div>
+        <BuyboxShare id={id} />
         </div>
       </section>
 
@@ -318,6 +416,7 @@ export function TrackedProductDetailClient({ id }: { id: string }) {
                         ? (s.current.promotionText ?? 'var')
                         : 'yok',
                   Stok: s.current?.offeredStock ?? '',
+                  'Stok kaynağı': s.current?.stockFromHepsiburada ? 'Hepsiburada' : s.current?.offeredStock != null ? labelOf(MARKETPLACE_LABELS, product.marketplaceCode) : '',
                   'Satıcı Puanı': s.current?.sellerRating ?? '',
                   'Termin (gün)': s.current?.dispatchTime ?? '',
                   Durum: s.current ? 'teklifte' : 'çekilmiş',
@@ -337,18 +436,18 @@ export function TrackedProductDetailClient({ id }: { id: string }) {
             reason="ScrapeCompetitors işi çalıştığında dolar (varsayılan kapalı — Ayarlar'dan açılmalı)."
           />
         ) : (
-          <TableFrame maxHeight="60vh">
-            <table className="w-full text-xs">
+          <TableFrame maxHeight="none">
+            <table className="w-full text-sm">
               <thead className={`${STICKY_HEAD} text-left uppercase text-(--color-muted)`}>
                 <tr>
                   <th className="px-2 py-1">Sıra</th>
                   <th className="px-2 py-1">Satıcı</th>
                   <th className="px-2 py-1">Fiyat</th>
-                  <th className="px-2 py-1">Değişim</th>
+                  <th className="px-2 py-1">Değişim<Help label="Değişim" text="Satıcının son fiyatı ile önceki fiyatı arasındaki fark." /></th>
                   <th className="px-2 py-1">Kampanya</th>
                   <th className="px-2 py-1">Stok</th>
                   <th className="px-2 py-1">Puan</th>
-                  <th className="px-2 py-1">Termin</th>
+                  <th className="px-2 py-1">Termin<Help label="Termin" text="Satıcının ürünü kargoya vermek için belirttiği süre." /></th>
                   <th className="px-2 py-1">Son Görülme</th>
                 </tr>
               </thead>
@@ -401,6 +500,7 @@ export function TrackedProductDetailClient({ id }: { id: string }) {
                         {s.current?.offeredStock === null || s.current === null
                           ? '—'
                           : formatNumber(s.current.offeredStock)}
+                        {s.current?.stockFromHepsiburada && <small className="ml-1 text-(--color-muted)" title="Eşleşen Hepsiburada satıcısının aynı ürün için bildirdiği stok">HB</small>}
                       </td>
                       <td className="px-2 py-1">
                         {s.current?.sellerRating == null || s.current.sellerRating === 0
@@ -427,7 +527,8 @@ export function TrackedProductDetailClient({ id }: { id: string }) {
                               (doc 15 §3.3: "Absolute time is correct only where the exact instant
                               is the point"), tıpkı `/listings/[id]`'nin Fiyat Geçmişi'nin mutlak
                               zaman kullanmaya devam etmesi gibi. */}
-                          <table className="w-full text-xs">
+                          <table className="w-full text-sm">
+                            <thead><tr><th>Tarih</th><th>Sıra</th><th>Fiyat</th><th>Stok</th><th>Kampanya</th></tr></thead>
                             <tbody className="divide-y divide-(--color-border)">
                               {[...s.points].reverse().map((p) => (
                                 <tr key={p.observedAt}>
@@ -458,19 +559,19 @@ export function TrackedProductDetailClient({ id }: { id: string }) {
       {/* Bakış geçmişi — bu iç tablo da bir denetim kaydı, mutlak zaman kalıyor (yukarıdaki not). */}
       <section className="rounded-xl border border-(--color-border) bg-(--color-surface) p-5 shadow-(--shadow-card)" aria-labelledby="history-heading">
         <h2 id="history-heading" className="mb-3 text-[15px] font-semibold">
-          Buybox Fiyat Geçmişi
+          Buybox Fiyat Geçmişi<Help label="Buybox fiyat geçmişi" text="Grafik, seçilen dönemde sepete eklemede öne çıkan teklifleri gösterir. Okunamayan fiyatlar sıfır kabul edilmez." />
         </h2>
-        <BuyboxChart looks={looks} sellers={sellers} />
+        <PeriodPriceChart id={id} />
         {looks.length === 0 ? (
           <div className="mt-3">
             <EmptyState
-              message="Henüz bakış yok."
-              reason="ScrapeCompetitors işi bu ürünü ilk taradığında burası dolar."
+              message="Henüz tarama kaydı yok."
+              reason="İlk ürün taramasından sonra kayıtlar burada görünecek."
             />
           </div>
         ) : (
-          <TableFrame className="mt-3" maxHeight="40vh">
-            <table className="w-full text-xs">
+          <TableFrame className="mt-3" maxHeight="none">
+            <table className="w-full text-sm">
               <thead className={`${STICKY_HEAD} text-left uppercase text-(--color-muted)`}>
                 <tr>
                   <th className="px-2 py-1">Bakış</th>

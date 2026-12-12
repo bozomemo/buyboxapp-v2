@@ -9,7 +9,7 @@ export default async function JobsPage() {
   if (!gate.ok) return gate.element;
   return (
     <div className="space-y-3">
-      <PageHeader title="İşler" breadcrumb={[{ label: 'Sistem' }, { label: 'İşler' }]} />
+      <PageHeader title="İşler" help="Her işin zamanlamasını ve son sonucunu burada izleyebilirsiniz. Şimdi Çalıştır yalnızca tek seferlik işlem başlatır." breadcrumb={[{ label: 'Sistem' }, { label: 'İşler' }]} />
       <JobsClient />
     </div>
   );

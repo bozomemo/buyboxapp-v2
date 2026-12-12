@@ -23,6 +23,12 @@ Aralığın sınırları şöyle belirlenir:
 
 Alarmın nasıl çalıştığı için bkz. [Marka Alarmları](/rehber/brand-alerts).
 
+## Ürüne özel PSF toleransı
+
+Stok kartında **PSF toleransı** girerseniz denetim bulgularında bu ürün için genel toleransın yerini alır. Örneğin %5 toleransta PSF'nin tam %5 altındaki bir fiyat sınırı aşmaz. %0 girerseniz her düşüş dikkate alınır. Bu değer fiyat gönderimi yapmaz ve minimum ya da maksimum fiyat alarmını değiştirmez.
+
+Excel veya CSV yüklerken **PSF Toleransı (%)** sütununu atlamak mevcut değeri korur. Hücreyi boş bırakmak genel ayara döndürür. 0 ile 100 arasında bir değer girin. Excel'de yüzde biçiminde görünen 8,5% hücresi 8,5 olarak okunur.
+
 ## Excel'den yükle
 
 Çok sayıda ürünü bir dosyayla eklemek ya da güncellemek için bu kartı kullanın. Bu işlem Yönetici ve Fiyat Yöneticisi rollerine açıktır; **Şablon indir** herkese açıktır.

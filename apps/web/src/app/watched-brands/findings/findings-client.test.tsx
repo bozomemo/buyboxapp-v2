@@ -82,7 +82,7 @@ describe('FindingsClient', () => {
 
     expect(await screen.findByText('Bu dönemde ve bu eşiklerle bulgu yok.')).toBeTruthy();
     expect(
-      screen.getByText('Eşikler bir keşif aracıdır — hiçbir şey çıkmıyorsa daraltmayı deneyin.'),
+      screen.getByText('Dönemi değiştirin veya fiyat ve satıcı eşiklerini gözden geçirin.'),
     ).toBeTruthy();
   });
 

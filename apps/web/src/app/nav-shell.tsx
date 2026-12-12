@@ -152,6 +152,7 @@ const NAV_GROUPS: {
     title: 'Sistem',
     module: null,
     items: [
+      { href: '/system-status', label: 'Sistem Durumu', icon: History },
       { href: '/jobs', label: 'İşler', icon: Cog },
       { href: '/events', label: 'Olaylar', icon: ScrollText },
       { href: '/settings', label: 'Ayarlar', icon: Settings },
@@ -246,7 +247,7 @@ function SystemPauseButton({ seller = true }: { seller?: boolean }) {
           to its own separate switch) submissions — so only that direction confirms. */}
       <ConfirmButton
         requireConfirm={engaged}
-        confirmMessage="Sistemi devam ettirmek üzeresiniz. Tüm işler yeniden başlayacak. Emin misiniz?"
+        confirmMessage="Sistemi devam ettirmek üzeresiniz. Açık olan zamanlı işler devam edecek. Emin misiniz?"
         onConfirmed={() => void toggle()}
         disabled={busy || !canToggleStop(can, engaged)}
         title={
@@ -344,7 +345,7 @@ function ScanFreshness({ onPanel }: { onPanel: boolean }) {
   const shared = useDashboardFreshness();
   const [own, setOwn] = useState<DashboardFreshnessInput | undefined>();
   useEffect(() => {
-    if (onPanel) return;
+    if (onPanel && shared) return;
     let cancelled = false;
     const read = () =>
       fetch('/api/dashboard')
@@ -357,8 +358,8 @@ function ScanFreshness({ onPanel }: { onPanel: boolean }) {
       cancelled = true;
       clearInterval(interval);
     };
-  }, [onPanel]);
-  const data = onPanel ? shared : own;
+  }, [onPanel, shared]);
+  const data = onPanel && shared ? shared : own;
   if (!data) return null;
   const entries = scanFreshness(data);
   if (entries.length === 0) return null;
@@ -662,7 +663,7 @@ export function NavShell({ children }: { children: React.ReactNode }) {
           >
             <Icon icon={mobileOpen ? X : Menu} />
           </button>
-          <ScanFreshness onPanel={pathname === '/'} />
+          <ScanFreshness onPanel={pathname === '/' || pathname === '/system-status'} />
           <UpdateNotice />
           {showsViewSwitch(modulesState) && (
             <ViewSwitch

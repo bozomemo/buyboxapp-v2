@@ -758,6 +758,7 @@ export async function trackedProductObservationsSince(
   appDb: AppDatabase,
   trackedProductId: string,
   sinceMs: number,
+  untilMs?: number,
 ): Promise<TrackedProductObservationRow[]> {
   return withDialect(appDb, {
     sqlite: (db) =>
@@ -768,6 +769,7 @@ export async function trackedProductObservationsSince(
           and(
             eq(sqliteSchema.trackedProductObservations.trackedProductId, trackedProductId),
             gte(sqliteSchema.trackedProductObservations.observedAt, sinceMs),
+            untilMs === undefined ? undefined : lte(sqliteSchema.trackedProductObservations.observedAt, untilMs),
           ),
         )
         .orderBy(
@@ -782,6 +784,7 @@ export async function trackedProductObservationsSince(
           and(
             eq(postgresSchema.trackedProductObservations.trackedProductId, trackedProductId),
             gte(postgresSchema.trackedProductObservations.observedAt, sinceMs),
+            untilMs === undefined ? undefined : lte(postgresSchema.trackedProductObservations.observedAt, untilMs),
           ),
         )
         .orderBy(
@@ -796,6 +799,7 @@ export async function trackedProductObservationsSince(
           and(
             eq(mysqlSchema.trackedProductObservations.trackedProductId, trackedProductId),
             gte(mysqlSchema.trackedProductObservations.observedAt, sinceMs),
+            untilMs === undefined ? undefined : lte(mysqlSchema.trackedProductObservations.observedAt, untilMs),
           ),
         )
         .orderBy(

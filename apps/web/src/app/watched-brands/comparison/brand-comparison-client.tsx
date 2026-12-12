@@ -1,5 +1,6 @@
 'use client';
 
+import { Help } from '@/components/field-help';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Check } from '@/components/icon';
@@ -98,16 +99,7 @@ export function BrandComparisonClient() {
       <PageHeader
         title="Marka Karşılaştırması"
         breadcrumb={[{ label: 'Marka Denetimi' }, { label: 'Marka Karşılaştırması' }]}
-        description={
-          <>
-            İzlenen markaların dönem içindeki ortalama piyasa fiyatı. Bir markayı{' '}
-            <Link className="underline" href="/watched-brands">
-              İzlenen Markalar
-            </Link>{' '}
-            ekranından <em>rakip marka</em> olarak işaretlediğinizde denetim dışında kalır ve burada
-            karşılaştırma tabanı olur.
-          </>
-        }
+        help="Seçtiğiniz markaların dönem içindeki ortalama fiyatlarını ve zamanla nasıl değiştiğini gösterir. Rakip markalar denetim dışında kalır."
       />
 
       <div className="flex flex-wrap items-end gap-3 rounded-xl border border-(--color-border) bg-(--color-surface) p-4 text-sm shadow-(--shadow-card)">
@@ -165,16 +157,15 @@ export function BrandComparisonClient() {
 
       {report && !report.hasCompetitorBrand && (
         <div className="rounded-xl border border-(--color-border) bg-(--color-surface) p-4 text-sm text-(--color-muted)">
-          Hiç <strong>rakip marka</strong> izlenmiyor, bu yüzden endeks hesaplanmıyor. Rakip bir markayı da
-          izlemeye almak, aynı süpürmenin sizin markanız için zaten yaptığı işi onun için de yapar — ve
-          denetim bulguları üretilmez, çünkü &quot;yetkili satıcı&quot; bizim markamız hakkında bir ifadedir.
+          Fiyat endeksi için bir <Link className="underline" href="/watched-brands">rakip marka ekleyin</Link>.
         </div>
       )}
 
       {report && report.index && (
         <div className="rounded-xl border border-(--color-border) bg-(--color-surface) p-4 shadow-(--shadow-card)">
           <div className="mb-2 text-sm">
-            <strong>{report.index.baselineLabel}</strong> tabanına göre fiyat endeksi
+            <strong>{report.index.baselineLabel}</strong> bazında fiyat endeksi
+            <Help label="Fiyat endeksi" text="Referans marka 100 kabul edilir. 110, ortalama fiyatın referanstan %10 yüksek olduğunu gösterir. Paket boyları ve ürün çeşitleri sonucu etkileyebilir." />
           </div>
           <div className="flex flex-wrap gap-4">
             {report.index.brands.map((b) => (
@@ -182,7 +173,7 @@ export function BrandComparisonClient() {
                 <div className="text-xs text-(--color-muted)">{b.label}</div>
                 <div className="text-xl font-bold tabular-nums">{b.indexPct.toFixed(1)}</div>
                 <div className="text-xs text-(--color-muted)">
-                  {b.indexPct > 100
+                  {b.indexPct === 100 ? 'Aynı düzeyde' : b.indexPct > 100
                     ? `%${(b.indexPct - 100).toFixed(1)} üstünde`
                     : `%${(100 - b.indexPct).toFixed(1)} altında`}
                 </div>
@@ -191,9 +182,7 @@ export function BrandComparisonClient() {
           </div>
           {/* Yanlış okunması en kolay rakam bu; uyarı sayfadan ayrı düşmesin diye tam yanında. */}
           <p className="mt-2 max-w-3xl text-xs text-(--color-muted)">
-            Birebir ürün karşılaştırması <em>değildir</em>: gramaj ve ürün kırılımı farklıdır, üst segment
-            hattı ağır basan bir marka her üründe daha ucuzken endekste yüksek çıkabilir. Anlamlı olan
-            seviyenin kendisi değil, zaman içindeki <strong>hareketidir</strong>.
+            Paketler ve ürünler farklı olabilir. Karşılaştırırken zaman içindeki değişime bakın.
           </p>
         </div>
       )}
@@ -246,13 +235,8 @@ export function BrandComparisonClient() {
               <tr>
                 <th className="px-2 py-1">Marka</th>
                 <th className="px-2 py-1">Tür</th>
-                <th
-                  className="px-2 py-1"
-                  title="Markanın bütün ürünlerinin ortalaması: farklı gramaj ve paketler birlikte ortalanır. Markalar arasında doğrudan değil, zaman içindeki değişimiyle karşılaştırın."
-                >
-                  Ort. fiyat (tüm ürünler)
-                </th>
-                <th className="px-2 py-1">Endeks</th>
+                <th className="px-2 py-1" aria-label="Ort. fiyat (tüm ürünler)">Ort. fiyat (tüm ürünler)<Help label="Ortalama fiyat" text="Markanın farklı gramaj ve paketlerdeki ürünlerini de kapsar." /></th>
+                <th className="px-2 py-1">Endeks<Help label="Endeks" text="Referans marka 100 kabul edilir. Bunun altındaki değerler daha düşük ortalama fiyatı gösterir." /></th>
                 <th className="px-2 py-1">Veri günü</th>
                 <th className="px-2 py-1">Son gün</th>
               </tr>

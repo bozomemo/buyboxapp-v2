@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { stubFetch } from '@/test-utils';
 import { BrandProductsClient } from './brand-products-client';
 
@@ -133,8 +133,8 @@ describe('the product form', () => {
   it('marks example values as examples', async () => {
     openNew();
     fireEvent.click(await screen.findByRole('button', { name: 'Yeni Ürün' }));
-    expect(screen.getByLabelText(/PSF \(birim\)/).getAttribute('placeholder')).toBe('örn. 1.249,90');
-    expect(screen.getByLabelText(/Desi/).getAttribute('placeholder')).toBe('örn. 4,5');
+    expect(screen.getByRole('textbox', { name: 'PSF (birim)' }).getAttribute('placeholder')).toBe('örn. 1.249,90');
+    expect(screen.getByRole('textbox', { name: 'Desi' }).getAttribute('placeholder')).toBe('örn. 4,5');
   });
 });
 

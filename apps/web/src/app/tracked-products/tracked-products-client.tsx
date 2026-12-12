@@ -1,5 +1,6 @@
 'use client';
 
+import { Help } from '@/components/field-help';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -227,18 +228,18 @@ const COLUMN_DEFS: readonly ColumnDef<ColumnId>[] = [
   { id: 'marketplace', label: 'Pazaryeri', defaultWidth: 110, hiddenByDefault: true },
   { id: 'productRef', label: 'Ürün Kodu', defaultWidth: 120, hiddenByDefault: true },
   { id: 'rating', label: 'Değerlendirme', defaultWidth: 130 },
-  { id: 'sellerCount', label: 'Satıcı', defaultWidth: 80 },
+  { id: 'sellerCount', label: 'Satıcı', defaultWidth: 98 },
   { id: 'medianPrice', label: 'Medyan', defaultWidth: 110, hiddenByDefault: true },
-  { id: 'spreadPct', label: 'Makas', defaultWidth: 90 },
-  { id: 'buyboxPrice', label: 'Buybox Fiyat', defaultWidth: 120 },
+  { id: 'spreadPct', label: 'Makas', defaultWidth: 106 },
+  { id: 'buyboxPrice', label: 'Buybox Fiyat', defaultWidth: 158 },
   { id: 'buyboxSeller', label: 'Buybox Satıcı', defaultWidth: 160 },
   { id: 'periodMinPrice', label: 'Dönem En Düşük', defaultWidth: 130, hiddenByDefault: true },
   { id: 'periodMaxPrice', label: 'Dönem En Yüksek', defaultWidth: 130, hiddenByDefault: true },
   { id: 'referencePrice', label: 'Tavsiye Fiyat', defaultWidth: 120 },
-  { id: 'refGapPct', label: 'Tavsiyeye Fark', defaultWidth: 120 },
+  { id: 'refGapPct', label: 'Tavsiyeye Fark', defaultWidth: 174 },
   { id: 'discovery', label: 'Bulunma', defaultWidth: 130, hiddenByDefault: true },
-  { id: 'lastSwept', label: 'Son Tarama', defaultWidth: 150 },
-  { id: 'lastScraped', label: 'Son Bakış', defaultWidth: 150, hiddenByDefault: true },
+  { id: 'lastSwept', label: 'Son Tarama', defaultWidth: 158 },
+  { id: 'lastScraped', label: 'Son fiyat kontrolü', defaultWidth: 198, hiddenByDefault: true },
   { id: 'addedAt', label: 'Eklenme', defaultWidth: 150, hiddenByDefault: true },
 ];
 
@@ -268,6 +269,16 @@ function moneyCell(value: string | null | undefined) {
  * Reprice/ObserveBuybox bu ekranın verisini hiç görmez — ayrı bir tablo (`tracked_products`),
  * listings değil.
  */
+const columnHelp: Partial<Record<ColumnId, string>> = {
+  sellerCount: 'Son 30 günde teklif veren farklı satıcı sayısı.',
+  medianPrice: 'Fiyatları küçükten büyüğe sıraladığınızda ortada kalan değer.',
+  spreadPct: 'En yüksek ve en düşük fiyat arasındaki farkın en düşük fiyata oranı. Tek bir fiyat varsa hesaplanmaz.',
+  buyboxPrice: 'Ürün sayfasında sepete eklerken öne çıkan teklifin fiyatı. En düşük fiyattan farklı olabilir.',
+  refGapPct: 'Buybox fiyatının tavsiye fiyatına göre yüzde farkı. Eksi değer, fiyatın tavsiyenin altında olduğunu gösterir.',
+  lastSwept: 'Ürünün marka kataloğunda son görüldüğü zaman.',
+  lastScraped: 'Satıcı ve fiyat bilgilerinin son kontrol zamanı.',
+};
+
 export function TrackedProductsClient() {
   const searchParams = useSearchParams();
   /**
@@ -820,15 +831,7 @@ export function TrackedProductsClient() {
       <PageHeader
         title="Takip Edilen Ürünler"
         breadcrumb={[{ label: 'Marka Denetimi' }, { label: 'Takip Edilen Ürünler' }]}
-        description={
-          <>
-            Satmadığımız ürünlerin fiyat, satıcı ve değerlendirme bilgisi — link ile ya da{' '}
-            <Link href="/watched-brands" className="text-(--color-accent) hover:underline">
-              izlenen marka
-            </Link>{' '}
-            taramasıyla gelir. <strong>Raporlamadır</strong>, hiçbir fiyat kararını etkilemez.
-          </>
-        }
+        help="Pazaryeri bağlantısıyla eklediğiniz ve marka taramalarında bulunan kartlar. Yıldızladığınız kartlar İlanlar’da da görünür."
         action={
           <div className="flex items-center gap-2">
             {/* The add-by-link form, moved out of the page body into the header (spec §5 item 1). */}
@@ -921,7 +924,7 @@ export function TrackedProductsClient() {
           <strong className="text-(--color-fg) tabular-nums">{formatNumber(total)}</strong> ürün
         </span>
         <span aria-hidden>·</span>
-        <span>{formatNumber(brands.length)} marka</span>
+        <Link href="/watched-brands" className="hover:underline">{formatNumber(brands.length)} marka</Link>
         <span aria-hidden>·</span>
         <span>{formatNumber(categories.length)} kategori</span>
         <SweepPassCard marketplaceCode="trendyol" scope="all" label="Tarama turu" variant="chip" />
@@ -982,7 +985,7 @@ export function TrackedProductsClient() {
             className="w-48"
           />
         </div>
-        <Field label="Değ. ≥">
+        <Field label="En az değerlendirme" help="Seçtiğiniz sayı kadar veya daha fazla değerlendirmesi olan ürünleri gösterir. Puan ortalamasını etkilemez.">
           <TextInput
             type="number"
             min={0}
@@ -990,10 +993,10 @@ export function TrackedProductsClient() {
             onChange={(e) => setFilters({ ...filters, minRatingCount: e.target.value })}
             placeholder="0"
             className="w-20"
-            title="En az değerlendirme sayısı"
+
           />
         </Field>
-        <Field label="Satıcı ≥">
+        <Field label="En az satıcı" help="Son 30 günde bu ürün için teklif veren farklı satıcı sayısına göre filtreler.">
           <TextInput
             type="number"
             min={0}
@@ -1001,7 +1004,7 @@ export function TrackedProductsClient() {
             onChange={(e) => setFilters({ ...filters, minSellerCount: e.target.value })}
             placeholder="0"
             className="w-20"
-            title="Son 30 günde en az bu kadar farklı satıcı"
+
           />
         </Field>
         <PopoverButton label={otherActive > 0 ? `Diğer (${otherActive})` : 'Diğer'} panelClassName="w-80">
@@ -1150,7 +1153,7 @@ export function TrackedProductsClient() {
               />
             </Field>
             {/* Empty on purpose — doc 17 §2.4: the question has to be asked, not pre-answered. */}
-            <Field label="Adet çarpanı" hint="Bir alışta kaç birim gider?">
+            <Field label="Adet çarpanı" help="Bir paketteki ürün adedi. Örneğin üçlü paket için 3 girin. Kartın fiyat sınırları bu sayı ile çarpılır.">
               <TextInput
                 value={linkMultiplier}
                 onChange={(e) => setLinkMultiplier(e.target.value)}
@@ -1289,7 +1292,7 @@ export function TrackedProductsClient() {
                         <button
                           type="button"
                           onClick={() => onSort(id)}
-                          className={`flex items-center gap-1 uppercase ${active ? 'text-(--color-fg)' : ''}`}
+                          className={`inline-flex items-center gap-1 uppercase ${active ? 'text-(--color-fg)' : ''}`}
                         >
                           {def.label}
                           {active && <span aria-hidden>{sortDir === 'asc' ? '▲' : '▼'}</span>}
@@ -1297,6 +1300,7 @@ export function TrackedProductsClient() {
                       ) : (
                         def.label
                       )}
+                      <Help label={def.label} text={columnHelp[id]} />
                     </ResizableTh>
                   );
                 })}

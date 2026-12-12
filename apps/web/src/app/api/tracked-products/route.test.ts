@@ -116,6 +116,21 @@ async function look(id: string, sellers: string[], daysAgo = 1): Promise<void> {
 }
 
 describe('GET /api/tracked-products/[id]', () => {
+  it('restricts chart points and buybox share to the selected dates, including SQLite installs', async () => {
+    const id = await addProduct('A');
+    await look(id, ['older'], 5);
+    await look(id, ['winner'], 2);
+    await look(id, ['later'], 1);
+    const date = new Date(Date.now() - 2 * DAY + 3 * 3600000).toISOString().slice(0, 10);
+    const read = (view: string) => GET_DETAIL(
+      authedRequest(`http://localhost/api/tracked-products/${id}?view=${view}&from=${date}&to=${date}`),
+      routeContext({ id }),
+    );
+    const chart = await (await read('price-history')).json();
+    expect(chart.looks).toHaveLength(1);
+    expect(chart.sellers).toMatchObject([{ sellerRef: 'winner' }]);
+    expect(await (await read('buybox-share')).json()).toMatchObject({ holders: [{ name: 'winner', count: 1 }] });
+  });
   it.each([5, 40])('recovers an unchanged offer first observed %i days ago without inventing chart points', async (age) => {
     const id = await addProduct('A');
     await look(id, ['Seller'], age);

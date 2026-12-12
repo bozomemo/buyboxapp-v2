@@ -2,6 +2,8 @@
 
 Project guidance for AI agents working in this repository.
 
+Before developing or releasing a feature, follow [production compatibility](docs/superpowers/specs/2026-12-13-production-compatibility.md). Keep Docker-only services, credentials and generated overrides out of the Windows runtime. Verify the committed implementation on the supported installation paths.
+
 ## What this project is
 
 A marketplace repricing and listing-management system for a Turkish online retailer. It keeps

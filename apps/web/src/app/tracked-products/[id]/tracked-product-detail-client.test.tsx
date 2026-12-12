@@ -1,5 +1,5 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { stubFetch } from '@/test-utils';
 import { TrackedProductDetailClient } from './tracked-product-detail-client';
 
@@ -8,10 +8,8 @@ import { TrackedProductDetailClient } from './tracked-product-detail-client';
  * `listing-detail-client.test.tsx`: one `fetch` stub per case, one stable phrase asserted per
  * case, no snapshots, no assertions on layout or class names.
  *
- * Like `ListingDetailClient`, this screen never calls `useSearchParams`/`usePathname` — `id`
- * arrives as a plain prop from `page.tsx`, which resolves the dynamic route segment server-side —
- * so `next/navigation` needs no mock here.
  */
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }));
 
 afterEach(() => cleanup());
 
@@ -102,7 +100,7 @@ describe('TrackedProductDetailClient', () => {
     render(<TrackedProductDetailClient id="t1" />);
 
     expect(await screen.findByText('Bu ürün için henüz satıcı gözlemi yok.')).toBeTruthy();
-    expect(screen.getByText('Henüz bakış yok.')).toBeTruthy();
+    expect(screen.getByText('Henüz tarama kaydı yok.')).toBeTruthy();
   });
 
   it('populated: shows the product title and a seller row', async () => {

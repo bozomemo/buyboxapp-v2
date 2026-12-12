@@ -26,6 +26,8 @@ export interface PlannedImport {
   readonly rows: readonly ImportRowInput[];
   /** Cards the import will have to create, because this install does not track them yet. */
   readonly cardsToCreate: number;
+  readonly tolerances: Map<number, number | null>;
+  readonly invalidLines: number[];
 }
 
 export type BrandImportOutcome =
@@ -90,7 +92,16 @@ export async function planImport(appDb: AppDatabase, file: BrandImportFile): Pro
       .map((link) => cardKey(link.marketplace, link.contentId)),
   ).size;
 
-  return { ok: true, planned: { plan, rows: parsed.rows, cardsToCreate } };
+  return {
+    ok: true,
+    planned: {
+      plan,
+      rows: parsed.rows,
+      cardsToCreate,
+      tolerances: read.tolerances,
+      invalidLines: read.invalidLines,
+    },
+  };
 }
 
 /**
@@ -145,6 +156,7 @@ export async function applyImport(
   appDb: AppDatabase,
   planned: PlannedImport,
   nowMs: number,
+  actor = 'excel',
 ): Promise<{ ok: true; applied: AppliedImport } | { ok: false; error: string }> {
   const validRows = planned.plan.rows.filter((row) => row.kind !== 'error');
   const links = validRows.flatMap((row) => row.links);
@@ -229,6 +241,17 @@ export async function applyImport(
       });
     }
 
+    if (planned.tolerances.has(row.line)) {
+      writes.push({
+        op: 'setTolerance',
+        productId: brandProductId,
+        value: planned.tolerances.get(row.line) ?? null,
+        actor,
+        at: nowMs,
+        auditId: newId(),
+      });
+    }
+
     for (const link of row.links) {
       const trackedProductId = trackedIdFor(link);
       const primaryKey = `${brandProductId}::${link.marketplace}`;
@@ -265,7 +288,7 @@ export async function applyImport(
       updatedProducts: planned.plan.updatedProducts,
       linkedCards,
       createdCards,
-      skippedRows: planned.plan.errorRows,
+      skippedRows: planned.plan.errorRows + planned.invalidLines.length,
     },
   };
 }

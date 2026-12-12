@@ -1,5 +1,6 @@
 'use client';
 
+import { Help } from '@/components/field-help';
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
@@ -882,7 +883,7 @@ export function JobsClient() {
       {/* Two lanes, one shared rate limiter (doc 07 §7.5, doc 17 §4.2): the catalogue sweep and
           the İlanlar sweep number their passes separately, so each marketplace gets both bars. */}
       {scrapeRates.length > 0 && (
-        <Section id="sweep-passes" title="Tarama Turları">
+        <Section id="sweep-passes" title="Tarama Turları" help="Tarama turu takip edilen ürünleri kapsar. İlanlar turu yalnızca ilan listenizdeki kartlara bakar.">
           <div className="space-y-3">
             {scrapeRates.map((rate) => (
               <div key={rate.marketplaceCode} className="space-y-2">
@@ -895,10 +896,10 @@ export function JobsClient() {
         </Section>
       )}
 
-      <Section id="job-catalog" title="İş Kataloğu">
+      <Section id="job-catalog" title="Zamanlı işler" help="Etkin sütunu otomatik çalışmayı yönetir. Zamanlama ayarları ve tek seferlik çalıştırma ayrı kontrollerdir.">
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <p className="text-xs text-(--color-muted)">
-            Sıklık değişiklikleri worker yeniden başlatılınca etkili olur, kaydedilir kaydedilmez değil.
+            Sıklık değişiklikleri arka plan hizmeti yeniden başlatılınca uygulanır.
           </p>
           {/* The label carries "(N bekleyen)" whenever the tone is raised, so the state has its word. */}
           <PermissionFieldset permission="settings.manage">
@@ -912,8 +913,8 @@ export function JobsClient() {
             {busy === 'worker-restart'
               ? 'Yeniden başlatılıyor…'
               : pendingRestartCount > 0
-                ? `Worker'ı Yeniden Başlat (${pendingRestartCount} bekleyen)`
-                : "Worker'ı Yeniden Başlat"}
+                ? `Arka plan hizmetini yeniden başlat (${pendingRestartCount} bekleyen)`
+                : "Arka plan hizmetini yeniden başlat"}
           </Button>
           </PermissionFieldset>
           {/* Running jobs are drained, not killed (`Scheduler.shutdown`), so this is a warning
@@ -940,7 +941,7 @@ export function JobsClient() {
                 <th className="px-3 py-2">Sıklık</th>
                 <th className="px-3 py-2">Son Çalışma</th>
                 <th className="px-3 py-2">Sonraki Çalışma</th>
-                <th className="px-3 py-2">Etkin</th>
+                <th className="px-3 py-2">Etkin<Help label="Etkin" text="Açık olan işler belirlenen sıklıkta çalışır. Genel durdurma tüm zamanlamaların önüne geçer." /></th>
                 <th className="px-3 py-2">Şimdi Çalıştır</th>
               </tr>
             </thead>
@@ -1159,7 +1160,7 @@ export function JobsClient() {
 
       {/* Ranked above queue depth: a tripped breaker is a direct answer to "is a job stuck, and
           why" (doc 15 §6 2.1's stated primary task), not a supporting number. */}
-      <Section id="circuit-breaker" title="Devre Kesici (Circuit Breaker)" card>
+      <Section id="circuit-breaker" title="Pazaryeri bağlantı koruması" card help="Art arda bağlantı hatası olursa ilgili pazaryerine istekler geçici olarak durur. Diğer işler devam eder.">
         {overview.circuitBreakers.length === 0 ? (
           <p className="text-sm text-(--color-muted)">Hiç tetiklenmedi.</p>
         ) : (
@@ -1194,14 +1195,9 @@ export function JobsClient() {
             ))}
           </ul>
         )}
-        {/* doc 07 §3: a tripped circuit must not silently disable repricing — it's shown, not hidden. */}
-        <p className="mt-2 text-xs text-(--color-muted)">
-          Devre açıkken ilgili pazaryerine giden istekler duraklatılır; yeniden fiyatlandırma ve diğer işler
-          bloke olmaz, yalnızca o pazaryerine giden çağrılar ertelenir.
-        </p>
       </Section>
 
-      <Section id="queue" title="Kuyruk Derinliği ve Alınan İşler" card>
+      <Section id="queue" title="İş kuyruğu" card help="Sıradaki, işleme alınan, tamamlanan ve hata veren isteklerin sayıları.">
         <div className="flex flex-wrap gap-4">
           {['ready', 'locked', 'done', 'failed'].map((state) => (
             <div key={state} className="rounded-lg border border-(--color-border) bg-(--color-bg) px-4 py-2 text-center">
@@ -1235,15 +1231,7 @@ export function JobsClient() {
         </summary>
         <div className="border-t border-(--color-border) p-4">
           <p className="mb-2 text-xs text-(--color-muted)">
-            Bu değerler yalnızca raporlama amaçlı rakip taramasının (ScrapeCompetitors) pazaryerine gönderdiği
-            istek hızını belirler; fiyatlandırma kararlarını etkilemez. 403 hataları sıklaşırsa istek/dakika
-            değerini düşürün. Trendyol için istek/dakika bir <strong>üst sınırdır</strong>: pazaryeri 429 (çok
-            fazla istek) döndürdüğünde tarama hızı kendiliğinden yarıya iner, sorunsuz geçen her 3 dakikada
-            yeniden artar; her değişiklik Olaylar ekranına yazılır. <strong>Zaman aşımı</strong>, tek bir
-            sayfanın açılması için tanınan süredir:
-            olay günlüğünde “Timeout … exceeded” hataları görüyorsanız bu makine sayfaları bu sürede
-            yükleyemiyor demektir, değeri yükseltin. Değişiklik, worker bir sonraki başlatıldığında etkin
-            olur.
+            Değişiklikler arka plan hizmeti yeniden başladığında uygulanır.
           </p>
           <TableFrame maxHeight="50vh">
             <PermissionFieldset permission="settings.manage">
@@ -1251,9 +1239,9 @@ export function JobsClient() {
               <thead className={`${STICKY_HEAD} text-left text-xs uppercase text-(--color-muted)`}>
                 <tr>
                   <th className="px-3 py-2">Pazaryeri</th>
-                  <th className="px-3 py-2">İstek/Dakika</th>
-                  <th className="px-3 py-2">Patlama (burst)</th>
-                  <th className="px-3 py-2">Zaman Aşımı (sn)</th>
+                  <th className="px-3 py-2">İstek/Dakika<Help label="İstek/Dakika" text="Bir dakikada gönderilebilecek en fazla istek. Trendyol hız sınırı uygularsa tarama otomatik yavaşlar." /></th>
+                  <th className="px-3 py-2">Anlık sınır<Help label="Anlık sınır" text="Beklemeden art arda gönderilebilen istek sayısı." /></th>
+                  <th className="px-3 py-2">Zaman aşımı (sn)<Help label="Zaman aşımı" text="Tek bir sayfanın yanıt vermesi için beklenecek en uzun süre." /></th>
                   <th className="px-3 py-2">Varsayılan</th>
                   <th className="px-3 py-2">Kaydet</th>
                 </tr>
@@ -1359,6 +1347,7 @@ export function JobsClient() {
       <Section
         id="run-history"
         title="Çalışma Geçmişi"
+        help="Başarılı veya hatalı tamamlanan çalışmaları tarih ve iş adına göre bulun. Detaylarda tek tek sonuçları görebilirsiniz."
         action={
           runHistory.length > 0 ? (
             <div className="flex items-center gap-2">

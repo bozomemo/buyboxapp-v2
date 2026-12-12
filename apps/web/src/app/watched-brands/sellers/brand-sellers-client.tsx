@@ -1,5 +1,6 @@
 'use client';
 
+import { Help } from '@/components/field-help';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -123,16 +124,16 @@ type ColumnId =
 
 const COLUMN_DEFS: ColumnDef<ColumnId>[] = [
   { id: 'sellerName', label: 'Satıcı', defaultWidth: 220 },
-  { id: 'verdict', label: 'Politika', defaultWidth: 100 },
+  { id: 'verdict', label: 'Politika', defaultWidth: 128 },
   { id: 'marketplace', label: 'Pazaryeri', defaultWidth: 100, hiddenByDefault: true },
   { id: 'productCount', label: 'Ürün', defaultWidth: 80 },
   { id: 'observationCount', label: 'Teklif', defaultWidth: 80, hiddenByDefault: true },
   { id: 'buyboxCount', label: 'Buybox', defaultWidth: 110 },
-  { id: 'buyboxSharePct', label: 'Buybox payı', defaultWidth: 110 },
+  { id: 'buyboxSharePct', label: 'Buybox payı', defaultWidth: 152 },
   { id: 'cheapestCount', label: 'En ucuz', defaultWidth: 110 },
-  { id: 'deviation', label: 'Piyasa sapması', defaultWidth: 130 },
+  { id: 'deviation', label: 'Piyasa sapması', defaultWidth: 176 },
   { id: 'priceRange', label: 'Fiyat aralığı', defaultWidth: 170 },
-  { id: 'firstSeenAt', label: 'İlk görülme', defaultWidth: 130, hiddenByDefault: true },
+  { id: 'firstSeenAt', label: 'İlk görülme', defaultWidth: 154, hiddenByDefault: true },
   { id: 'lastSeenAt', label: 'Son görülme', defaultWidth: 130 },
   { id: 'identity', label: 'Kimlik', defaultWidth: 90 },
 ];
@@ -483,13 +484,7 @@ export function BrandSellersClient() {
       <PageHeader
         title="Markalarımı Kimler Satıyor"
         breadcrumb={[{ label: 'Marka Denetimi' }, { label: 'Marka Satıcıları' }]}
-        description={
-          <>
-            İzlenen markaların ürünlerinde görülen satıcılar, markanın en çok ürününde görülenden başlayarak.
-            Sayılar <strong>tekliflerden</strong> gelir: bir satıcının ürünü kaç kez <em>listelediğini</em>{' '}
-            gösterir, kaç adet sattığını değil.
-          </>
-        }
+        help="Seçilen dönemde ürünleriniz için teklif veren satıcılar. Teklif sayısı bir satıcının kaç kez listelendiğini gösterir. Satış adedi bilinmez."
       />
       <div className="flex flex-wrap items-end gap-3 rounded-xl border border-(--color-border) bg-(--color-surface) p-4 shadow-(--shadow-card)">
           <label className="text-sm">
@@ -569,13 +564,7 @@ export function BrandSellersClient() {
             <div className="space-y-4">
               {report.sellers.length === 0 && !loading && (
                 <div className="rounded-xl border border-(--color-border) bg-(--color-surface) p-4 text-sm text-(--color-muted)">
-                  Bu dönemde hiç teklif kaydı yok. Marka taraması ürünleri bulur ama fiyatları getirmez —
-                  satıcı ve fiyat verisi için ürün başına derin tarama (İşler ekranında{' '}
-                  <strong>Rakip Verisi Toplama</strong>) çalışmalıdır.{' '}
-                  <Link className="underline" href="/jobs">
-                    İşler
-                  </Link>{' '}
-                  ekranından durumunu görebilirsiniz.
+                  Bu dönemde hiç teklif kaydı yok. <Link className="underline" href="/jobs">Ürün taramalarını kontrol edin</Link>
                 </div>
               )}
 
@@ -600,30 +589,12 @@ export function BrandSellersClient() {
             sütunlar %100'e tamamlanmıyor ve sayfada bunun bir açıklaması olmuyor.
           */}
               {report.buybox && report.buybox.totalLooks > 0 && (
-                <div className="rounded-lg border border-(--color-border) bg-(--color-surface) p-3 text-sm">
-                  {/* Plural when no single brand is chosen (review 2026-11-25). */}
-                  Bu dönemde {report.filters.watchedBrandId ? 'markanın' : 'izlenen markaların'}{' '}
-                  <strong>{formatNumber(report.buybox.totalLooks)}</strong> kayıtlı buybox anı var
-                  {topShare && (
-                    <>
-                      {' '}
-                      ve bunun <strong>{formatPercent(topShare.buyboxSharePct)}</strong> kadarı tek bir
-                      satıcıda: <strong>{topShare.sellerName || topShare.sellerRef}</strong>
-                    </>
-                  )}
-                  .
-                  {report.buybox.unidentifiedLooks > 0 && (
-                    <>
-                      {' '}
-                      {formatNumber(report.buybox.unidentifiedLooks)} anın buybox sahibi
-                      <em> kimliksizdi</em> ve hiçbir satırın payına yazılmadı.
-                    </>
-                  )}
-                  <div className="mt-1 text-xs text-(--color-muted)">
-                    Pay, <em>kayıtlı bakışlar</em> üzerindendir — süre değil. Teklif seti değişmedikçe yeni
-                    bakış saklanmadığı için, fiyatı sık oynayan ürünler bu sayıda daha ağır basar. Süreye göre
-                    ağırlıklı pay tek ürün ekranında hesaplanır.
-                  </div>
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-(--color-border) bg-(--color-surface) px-4 py-3 text-sm">
+                  {topShare && <span>En yüksek buybox payı <strong>{topShare.sellerName || topShare.sellerRef} · {formatPercent(topShare.buyboxSharePct)}</strong>
+                    <Help label="Buybox payı" text="Satıcının öne çıktığı kayıtların toplam buybox kaydına oranı. Süreyle ağırlıklandırılmaz. Fiyatı sık değişen ürünler daha fazla kayıt oluşturabilir." />
+                  </span>}
+                  <span className="text-(--color-muted)">Bu dönemde {report.filters.watchedBrandId ? 'markanın' : 'izlenen markaların'} {formatNumber(report.buybox.totalLooks)} buybox kaydı</span>
+                  {report.buybox.unidentifiedLooks > 0 && <span className="text-(--color-muted)">{formatNumber(report.buybox.unidentifiedLooks)} kayıtta satıcı bilinmiyor</span>}
                 </div>
               )}
 
@@ -638,18 +609,12 @@ export function BrandSellersClient() {
                   {belowMarket.length > 5 && ' …'}
                   {/* Bir tespit değil, bakılacak yer. Bir satıcının piyasanın altında olması tek
                   başına bir ihlal değildir; yetkili olup olmadığı bilgisi Faz 5'te gelir. */}
-                  <div className="mt-1 text-xs text-(--color-muted)">
-                    Bu tek başına bir ihlal değildir — yalnızca bakılacak yeri gösterir.
-                  </div>
                 </div>
               )}
 
               {report.unidentifiedCount > 0 && (
                 <div className="rounded-lg border border-(--color-warning-border) bg-(--color-warning-bg) p-3 text-sm">
-                  Bu dönemde <strong>{formatNumber(report.unidentifiedCount)}</strong> teklif, pazaryeri
-                  satıcı kimliği vermediği için aşağıdaki listede yer almıyor. Bu teklifler isme göre
-                  eşleştirilmez — aynı isim aynı firma anlamına gelmediği için yanlış satıcıya atfetmektense
-                  hiç atfetmemek tercih edilir.
+                  Satıcı kodu bulunmayan <strong>{formatNumber(report.unidentifiedCount)} teklif</strong> liste dışında kaldı.
                 </div>
               )}
 
@@ -762,6 +727,11 @@ export function BrandSellersClient() {
                       {visibleColumns.map((id) => (
                         <ResizableTh key={id} id={id} prefs={columns}>
                           {COLUMN_DEFS.find((c) => c.id === id)!.label}
+                          { id === 'deviation' && <Help label="Piyasa sapması" text="Satıcının fiyatı, aynı üründeki tekliflerin ortalamasıyla karşılaştırılır. Eksi değer ortalamanın altında olduğunu gösterir." /> }
+                          { id === 'buyboxSharePct' && <Help label="Buybox payı" text="Satıcının kazandığı buybox kayıtlarının seçili kapsamdaki tüm buybox kayıtlarına oranı." /> }
+                          { id === 'buyboxCount' && <Help label="Buybox" text="Satıcının sepete eklemede ilk sırada olduğu kayıt sayısı." /> }
+                          { id === 'firstSeenAt' && <Help label="İlk görülme" text="Satıcıyı taramalarda ilk gördüğümüz tarih. Daha önce de satış yapmış olabilir." /> }
+                          { id === 'verdict' && <Help label="Politika" text="Yetki durumu markaya özeldir. Satıcıya ait kararı görmek için kapsamdan bir marka seçin." /> }
                         </ResizableTh>
                       ))}
                     </tr>
@@ -800,12 +770,6 @@ export function BrandSellersClient() {
 
               <Pagination state={paged} label="satıcı" />
 
-              <p className="text-xs text-(--color-muted)">
-                &ldquo;İlk görülme&rdquo; bir <em>gözlem</em> tarihidir, satışa başlama tarihi değil: satıcı
-                ondan önce de orada olabilir, taramalar arasındaki boşlukta fark edilmemiş olabilir. Bu yüzden
-                ≥ ile gösterilir. &ldquo;Piyasa sapması&rdquo; satıcının bulunduğu her listelemedeki{' '}
-                <em>ortalama</em> fiyata göre farkıdır; medyana göre değil.
-              </p>
             </div>
           </Section>
         </>

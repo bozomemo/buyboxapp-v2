@@ -27,21 +27,21 @@ describe('ProfitSettingsClient — Varsayılan komisyon', () => {
   it('shows the saved rate with a decimal comma', async () => {
     routes();
     render(<ProfitSettingsClient />);
-    const input = await screen.findByLabelText(/Varsayılan komisyon/);
+    const input = await screen.findByRole('textbox', { name: 'Varsayılan komisyon (%)' });
     expect((input as HTMLInputElement).value).toBe('15,5');
   });
 
   it('is empty when no default was saved', async () => {
     routes({ ...SETTINGS, settings: { ...SETTINGS.settings, defaultCommissionRate: null } });
     render(<ProfitSettingsClient />);
-    const input = await screen.findByLabelText(/Varsayılan komisyon/);
+    const input = await screen.findByRole('textbox', { name: 'Varsayılan komisyon (%)' });
     expect((input as HTMLInputElement).value).toBe('');
   });
 
   it('sends what was typed with the rest of the settings', async () => {
     routes();
     render(<ProfitSettingsClient />);
-    fireEvent.change(await screen.findByLabelText(/Varsayılan komisyon/), { target: { value: '12' } });
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Varsayılan komisyon (%)' }), { target: { value: '12' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     await screen.findByText(/Kâr ayarları kaydedildi|Kaydedilemedi/);
     const post = vi

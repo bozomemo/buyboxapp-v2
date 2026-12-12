@@ -552,6 +552,17 @@ describe('below the reference price', () => {
     ]);
   });
 
+  it('honours inclusive per-product tolerance and lets zero override the default', () => {
+    const found = deriveAuditFindings(input({
+      referenceViolations: [
+        violation({ trackedProductId: 'at-bound', lowestPrice: 90_00n, tolerance: 10 }),
+        violation({ trackedProductId: 'strict', lowestPrice: 99_00n, tolerance: 0 }),
+        violation({ trackedProductId: 'default', lowestPrice: 99_00n }),
+      ],
+    }));
+    expect(found.map((f) => f.kind === 'belowReferencePrice' && f.trackedProductId)).toEqual(['strict']);
+  });
+
   it('orders the deepest cut first', () => {
     const found = deriveAuditFindings(
       input({

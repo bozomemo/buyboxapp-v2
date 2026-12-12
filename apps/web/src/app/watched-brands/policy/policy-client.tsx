@@ -1,5 +1,6 @@
 'use client';
 
+import { Help } from '@/components/field-help';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pagination, STICKY_HEAD, TableFrame, usePagedRows } from '@/components/table';
@@ -302,14 +303,7 @@ export function PolicyClient() {
       <PageHeader
         title="Satıcı Politikası"
         breadcrumb={[{ label: 'Marka Denetimi' }, { label: 'Satıcı Politikası' }]}
-        description={
-          <>
-            Bir satıcı, her marka için üç durumdan birindedir: <strong>yetkili</strong>,{' '}
-            <strong>yasaklı</strong> veya <strong>tanımsız</strong>. Tanımsız gerçek bir durumdur — “henüz
-            bakılmadı” demektir, “izinsiz” demek değildir. Eşleştirme pazaryeri satıcı kodu ya da vergi
-            numarası ile yapılır; <strong>isimle asla</strong>.
-          </>
-        }
+        help="Yetki kararını marka bazında kaydedin. Tanımsız, henüz karar verilmediği anlamına gelir. Bu kararlar fiyatları değiştirmez."
         action={
         <label className="text-sm">
           <span className="mb-1 block text-(--color-muted)">Marka</span>
@@ -343,8 +337,7 @@ export function PolicyClient() {
             Dosya içe aktarılmadı — hiçbir satır yazılmadı.
           </strong>
           <p className="mt-1 text-xs">
-            Yarım uygulanmış bir liste hiç olmamasından kötüdür: liste yürürlükte sanılır, hata veren
-            satırlara ise bir daha kimse bakmaz. Aşağıdakileri düzeltip tekrar deneyin.
+            Aşağıdaki satırları düzeltip dosyayı yeniden yükleyin.
           </p>
           <ul className="mt-2 space-y-0.5">
             {importErrors.slice(0, 20).map((e) => (
@@ -395,9 +388,7 @@ export function PolicyClient() {
             <span>
               Kuralı <strong>{group?.name ?? 'grubun'}</strong> tamamına uygula ({brand?.label} yerine)
               <span className="block text-xs text-(--color-muted)">
-                Grup kuralı, kendi kuralı olmayan her markada geçerlidir. Bir markaya ayrıca kural yazarsanız
-                o marka için grup kuralı geçersiz kalır — “hepsi için yetkili, Royal Canin hariç” iki
-                satırdır, marka başına bir satır değil.
+                Markaya özel karar varsa grup kuralının önüne geçer.
               </span>
             </span>
           </label>
@@ -405,7 +396,7 @@ export function PolicyClient() {
           <div className="grid gap-4 md:grid-cols-2">
             <PermissionFieldset permission="catalogue.manage">
             {/* Elle giriş */}
-            <Section id="manual-add-heading" title="Elle ekle" card>
+            <Section id="manual-add-heading" title="Elle ekle" card help="Satıcı kodu yalnızca seçtiğiniz pazaryerinde geçerlidir. Vergi numarasıyla eklediğiniz karar, numarası eşleşen mağazalara uygulanır.">
               <div className="max-w-[720px] space-y-2 text-sm">
                 <div className="flex gap-3">
                   <label className="flex items-center gap-1">
@@ -479,25 +470,18 @@ export function PolicyClient() {
                 )}
                 {manualKind === 'taxNumber' && (
                   <p className="text-xs text-(--color-muted)">
-                    Vergi numarası kuralı, o numaranın hangi mağazaya ait olduğu kayıtlıysa çalışır. Henüz
-                    eşleşmediyse kural saklanır ama kimseyi etkilemez — aşağıdaki listede
-                    &ldquo;etkisiz&rdquo; olarak görünür.
+                    Vergi numarası mağazayla eşleşene kadar kural etkisiz kalır.
                   </p>
                 )}
               </div>
             </Section>
 
             {/* Excel */}
-            <Section id="import-heading" title="Excel'den içe aktar" card>
+            <Section id="import-heading" title="Excel'den içe aktar" card help="CSV dosyasına Pazaryeri ve Satıcı Kodu veya Vergi No sütunlarını ekleyin. Durum ve Not isteğe bağlıdır. Noktalı virgülle ayrılmış dosya yükleyebilirsiniz.">
               <div className="max-w-[720px] space-y-2 text-sm">
-                <p className="text-xs text-(--color-muted)">
-                  Sütunlar: <code>Pazaryeri</code>, <code>Satıcı Kodu</code> veya <code>Vergi No</code>,
-                  isteğe bağlı <code>Durum</code> ve <code>Not</code>. Türkçe Excel&apos;in noktalı virgüllü
-                  CSV&apos;si de okunur.
-                </p>
                 <div className="block">
                   <span className="mb-1 block text-(--color-muted)">
-                    Durum sütunu yoksa hepsi şu kabul edilsin:
+                    Durumu belirtilmeyen satıcılar için varsayılan karar
                   </span>
                   <SegmentedFilter
                     label="Varsayılan durum"
@@ -539,8 +523,7 @@ export function PolicyClient() {
                 </span>
                 {dormantCount > 0 && (
                   <span className="text-(--color-muted)">
-                    · {formatNumber(dormantCount)} kural şu an kimseyi etkilemiyor (satıcı bu dönemde
-                    görülmedi ya da vergi numarası hiçbir mağazayla eşleşmiyor)
+                    · {formatNumber(dormantCount)} etkisiz kural<Help label="Etkisiz kural" text="Satıcı bu dönemde görülmedi veya vergi numarası bir mağazayla eşleşmedi." />
                   </span>
                 )}
                 <Button
@@ -578,8 +561,7 @@ export function PolicyClient() {
                     Etkisiz kurallar ({formatNumber(dormantCount)})
                   </summary>
                   <p className="mt-2 text-xs text-(--color-muted)">
-                    Bu kurallar şu an hiçbir satıcıya uymuyor: satıcı bu dönemde görülmedi ya da vergi numarası
-                    hiçbir mağazayla eşleşmiyor. Yanlış yazılmış bir kuralı buradan silebilirsiniz.
+                    Bu kurallar şu an hiçbir satıcıya uygulanmıyor.
                   </p>
                   <ul className="mt-2 space-y-2">
                     {(report.policies ?? [])
@@ -628,8 +610,8 @@ export function PolicyClient() {
                       <th className="px-2 py-1">Satıcı</th>
                       <th className="px-2 py-1">Vergi No</th>
                       <th className="px-2 py-1">Ürün</th>
-                      <th className="px-2 py-1">Piyasa sapması</th>
-                      <th className="px-2 py-1">Durum</th>
+                      <th className="px-2 py-1">Piyasa sapması<Help label="Piyasa sapması" text="Satıcının fiyatı, aynı üründeki tekliflerin ortalamasıyla karşılaştırılır. Eksi değer ortalamanın altında olduğunu gösterir." /></th>
+                      <th className="px-2 py-1">Durum<Help label="Durum" text="Tanımsız satıcılar hakkında henüz karar verilmedi. Yetkili ve yasaklı kararları markaya göre değişir." /></th>
                       <th className="px-2 py-1">Değiştir</th>
                     </tr>
                   </thead>
@@ -688,10 +670,6 @@ export function PolicyClient() {
 
               <Pagination state={paged} label="satıcı" />
 
-              <p className="text-xs text-(--color-muted)">
-                Bu ekran <strong>raporlamadır</strong>. Bir satıcının yasaklı olması, fiyatlandırmayı hiçbir
-                şekilde etkilemez — fiyatlandırma işleri yalnızca kendi ilanlarımızı okur. Politika, ne yapılacağına karar veren kişiye bakacağı yeri gösterir.
-              </p>
             </div>
           </Section>
         </>

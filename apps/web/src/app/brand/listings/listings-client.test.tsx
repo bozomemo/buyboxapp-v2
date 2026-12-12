@@ -85,7 +85,7 @@ describe('BrandListingsClient', () => {
     render(<BrandListingsClient />);
 
     expect(await screen.findByText('Min altında')).toBeTruthy();
-    expect(screen.getByText(/kart bandın dışında/)).toBeTruthy();
+    expect(screen.getByText('sınır dışında').textContent).toBe('1 sınır dışında');
   });
 
   // Review 2026-11-25 Y7: every status was "Bilinmiyor" and the summary said none was out of band.
@@ -96,8 +96,9 @@ describe('BrandListingsClient', () => {
       },
     });
     render(<BrandListingsClient />);
-    expect(await screen.findByText(/2 kartın bant durumu henüz bilinmiyor/)).toBeTruthy();
-    expect(screen.queryByText(/hiçbiri bandın dışında değil/)).toBeNull();
+    expect((await screen.findByText('belirsiz')).textContent).toBe('2 belirsiz');
+    expect(screen.queryByText('sınırlar içinde')).toBeNull();
+    expect(screen.queryByText('sınır dışında')).toBeNull();
   });
 
   it('says how many of the rest are unknown beside an in-band summary', async () => {
@@ -107,8 +108,9 @@ describe('BrandListingsClient', () => {
       },
     });
     render(<BrandListingsClient />);
-    expect(await screen.findByText(/bilinen kartların hiçbiri bandın dışında değil/)).toBeTruthy();
-    expect(screen.getByText(/1 kartın bant durumu henüz bilinmiyor/)).toBeTruthy();
+    expect((await screen.findByText('sınırlar içinde')).textContent).toBe('1 sınırlar içinde');
+    expect(screen.getByText('sınır dışında').textContent).toBe('0 sınır dışında');
+    expect(screen.getByText('belirsiz').textContent).toBe('1 belirsiz');
   });
 
   it('an open violation shows how long it has been open, linked to Alarmlar', async () => {
@@ -240,7 +242,7 @@ describe('BrandListingsClient', () => {
     });
     render(<BrandListingsClient />);
     expect(await screen.findByText('zararına')).toBeTruthy();
-    expect(screen.getByText(/kartta buybox satıcısı tahmini maliyetinin altında satıyor/)).toBeTruthy();
+    expect(screen.getByText('1 tahmini maliyetin altında')).toBeTruthy();
   });
 });
 

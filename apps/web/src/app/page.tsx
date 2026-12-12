@@ -2,6 +2,8 @@ import { requirePermission } from '@/lib/server/auth/page-guard';
 import { redirect } from 'next/navigation';
 import { configRepo } from '@buybox/db';
 import { getAppDb, isBootstrapped } from '@/lib/server/db';
+import { readModules } from '@/lib/server/modules';
+import { PeriodDashboard } from '@/components/period-dashboard';
 import { DashboardClient } from './dashboard-client';
 
 export const dynamic = 'force-dynamic';
@@ -23,5 +25,10 @@ export default async function DashboardPage() {
     redirect('/setup');
   }
 
-  return <DashboardClient />;
+  const modules = await readModules();
+  // The period report uses PostgreSQL snapshots. Preserve the existing dashboard
+  // and price controls on seller, mixed-module and embedded installations.
+  return modules.brand && !modules.seller && getAppDb().dialect === 'postgres'
+    ? <PeriodDashboard />
+    : <DashboardClient />;
 }

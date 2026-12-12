@@ -105,11 +105,11 @@ describe('GET /api/brand-products/export', () => {
     expect(status).toBe(200);
     expect(disposition).toContain('attachment');
     const lines = text.replace(/^\uFEFF/, '').trim().split('\r\n');
-    expect(lines[0]).toBe('Ürün Adı;PSF;Min Fiyat;Max Fiyat;Trendyol Linki;Hepsiburada Linki;Barkod;Birim Fiyat;Desi');
+    expect(lines[0]).toBe('Ürün Adı;PSF;Min Fiyat;Max Fiyat;Trendyol Linki;Hepsiburada Linki;Barkod;Birim Fiyat;Desi;PSF Toleransı (%)');
     expect(lines).toContain(
-      'Kedi Maması 2kg;1249,90;1000,00;1300,00;https://www.trendyol.com/m/u-p-111;https://www.hepsiburada.com/u-p-HBC0001;8690000000001;980,50;4,5',
+      'Kedi Maması 2kg;1249,90;1000,00;1300,00;https://www.trendyol.com/m/u-p-111;https://www.hepsiburada.com/u-p-HBC0001;8690000000001;980,50;4,5;',
     );
-    expect(lines).toContain('Ton Balıklı 85g;49,90;;;https://www.trendyol.com/m/u-p-222;;;;');
+    expect(lines).toContain('Ton Balıklı 85g;49,90;;;https://www.trendyol.com/m/u-p-222;;;;;');
   });
 
   it('uploaded back unchanged, it matches every product to itself and creates nothing', async () => {
@@ -224,7 +224,7 @@ describe('GET /api/brand-products/export', () => {
   it('no products: the header row alone', async () => {
     const { text } = await exportCsv();
     expect(text.replace(/^\uFEFF/, '').trim()).toBe(
-      'Ürün Adı;PSF;Min Fiyat;Max Fiyat;Trendyol Linki;Hepsiburada Linki;Barkod;Birim Fiyat;Desi',
+      'Ürün Adı;PSF;Min Fiyat;Max Fiyat;Trendyol Linki;Hepsiburada Linki;Barkod;Birim Fiyat;Desi;PSF Toleransı (%)',
     );
   });
 });

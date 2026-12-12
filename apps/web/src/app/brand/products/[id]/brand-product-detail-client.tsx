@@ -13,6 +13,7 @@
  *   and still asks the multiplier; nothing is linked until the operator presses the button.
  */
 
+import { Help } from '@/components/field-help';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { STICKY_HEAD, TableFrame } from '@/components/table';
@@ -37,6 +38,7 @@ import { labelOf, MARKETPLACE_LABELS } from '@/lib/labels';
 import { marketplaceProductUrl } from '@/lib/product-url';
 import { BandRealismNote, type BandRealismView } from './band-realism-note';
 import { UnitSellersSection, type UnitSellerViewData } from './unit-sellers-section';
+import {ToleranceEditor} from '@/components/tolerance-editor';
 import { PermissionFieldset } from '@/lib/permissions';
 
 interface Product {
@@ -273,11 +275,12 @@ export function BrandProductDetailClient({ id }: { id: string }) {
         />
       </div>
 
+      <ToleranceEditor key={id} id={id}/>
       <BandRealismNote realism={realism} />
 
       {notice && <StatusBanner ok={notice.ok} message={notice.message} />}
 
-      <Section id="cards" title="Bağlı kartlar">
+      <Section id="cards" title="Bağlı pazaryeri kartları" help="Bir stok ürününün farklı pazaryeri ilanlarını ve her ilanın paket adedine göre hesaplanan sınırlarını gösterir.">
         {cards.length === 0 ? (
           <EmptyState
             message="Bu ürüne bağlı kart yok."
@@ -290,10 +293,10 @@ export function BrandProductDetailClient({ id }: { id: string }) {
                 <tr className="text-left">
                   <th className="p-2">Pazaryeri</th>
                   <th className="p-2">Kart</th>
-                  <th className="p-2">Çarpan</th>
-                  <th className="p-2">Kart PSF</th>
+                  <th className="p-2">Çarpan<Help label="Çarpan" text="Bir paketteki ürün adedi. Örneğin üçlü paket için 3 girin. Kartın fiyat sınırları bu sayı ile çarpılır." /></th>
+                  <th className="p-2">Kart PSF<Help label="Kart PSF" text="Birim PSF ile paketteki ürün adedinin çarpımı." /></th>
                   <th className="p-2">Kart alt/üst</th>
-                  <th className="p-2">Birincil</th>
+                  <th className="p-2">Birincil<Help label="Birincil" text="Excel yüklemesinde bu stok ürününü bulmak için kullanılan kart." /></th>
                   <th className="p-2">Bağ</th>
                   <th className="p-2">Son bakış</th>
                   <th className="p-2" />
@@ -391,7 +394,7 @@ export function BrandProductDetailClient({ id }: { id: string }) {
               className="w-96"
             />
           </Field>
-          <Field label="Adet çarpanı" hint="Bir alışta kaç birim gider?" error={multiplierError ?? undefined}>
+          <Field label="Adet çarpanı" help="Bir paketteki ürün adedi. Örneğin üçlü paket için 3 girin. Kartın fiyat sınırları bu sayı ile çarpılır." error={multiplierError ?? undefined}>
             <TextInput
               value={multiplier}
               aria-invalid={multiplierError !== null}

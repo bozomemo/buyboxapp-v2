@@ -39,6 +39,7 @@ import {
   type SellerPolicyRule,
 } from '@buybox/core';
 import {
+  brandProductsRepo,
   brandReportsRepo,
   competitorSellersRepo,
   sellerPoliciesRepo,
@@ -291,7 +292,10 @@ export async function collectBrandFindings(
    * The durable seller name is preferred over the observed one here exactly as it is for the
    * aggregates above, so one company reads as one company whichever signal named it.
    */
+  const linked = await brandProductsRepo.cardLinksForTrackedProducts(appDb, [...new Set(referenceRows.map((r) => r.trackedProductId))]);
+  const tolerances = await brandProductsRepo.productTolerances(appDb, [...linked.values()].map((card) => card.brandProductId));
   const referenceViolations: AuditReferenceViolation[] = referenceRows.map((row) => ({
+    tolerance: tolerances.get(linked.get(row.trackedProductId)?.brandProductId ?? ''),
     marketplaceCode: row.marketplaceCode,
     sellerRef: row.sellerRef,
     sellerName: known.get(`${row.marketplaceCode}::${row.sellerRef}`)?.sellerName ?? row.observedName,

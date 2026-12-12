@@ -14,7 +14,7 @@ import { TEMPLATE_HEADERS } from '@/lib/brand-product-import';
 import { applyImport, planImport } from '@/lib/server/brand-import';
 import { getAppDb } from '@/lib/server/db';
 import { invalidBody, readJsonBody } from '@/lib/server/request-body';
-import { withPermission } from '@/lib/server/auth/guard';
+import { withPermission, type AuthContext } from '@/lib/server/auth/guard';
 
 interface ImportBody {
   readonly fileBase64?: string;
@@ -25,9 +25,9 @@ interface ImportBody {
 /** One problem row, in the shape the screen's table and the error file both read. */
 function problemRows(planned: Awaited<ReturnType<typeof planImport>>) {
   if (!planned.ok) return [];
-  return planned.planned.plan.rows.flatMap((row) =>
+  return [...planned.planned.invalidLines.map(line=>({line,errors:[{code:"PSF toleransı 0 ile 100 arasında olmalı.",column:"PSF Toleransı (%)"}]})), ...planned.planned.plan.rows.flatMap((row) =>
     row.kind === 'error' ? [{ line: row.line, errors: row.errors }] : [],
-  );
+  )];
 }
 
 function warningRows(planned: Awaited<ReturnType<typeof planImport>>) {
@@ -39,7 +39,7 @@ function warningRows(planned: Awaited<ReturnType<typeof planImport>>) {
   );
 }
 
-async function postHandler(request: Request) {
+async function postHandler(request: Request, _context: unknown, auth: AuthContext) {
   const body = await readJsonBody<ImportBody>(request);
   if (body === null) return invalidBody();
   if (!body.fileBase64) return NextResponse.json({ error: 'Dosya gerekli.' }, { status: 400 });
@@ -55,12 +55,12 @@ async function postHandler(request: Request) {
 
   const { plan, cardsToCreate } = planned.planned;
   const summary = {
-    totalRows: plan.rows.length,
+    totalRows: plan.rows.length + planned.planned.invalidLines.length,
     newProducts: plan.newProducts,
     updatedProducts: plan.updatedProducts,
     cardsToCreate,
     linksToAttach: plan.linksToAttach,
-    errorRows: plan.errorRows,
+    errorRows: plan.errorRows + planned.planned.invalidLines.length,
   };
 
   if (body.confirm !== true) {
@@ -73,7 +73,7 @@ async function postHandler(request: Request) {
     });
   }
 
-  const applied = await applyImport(appDb, planned.planned, Date.now());
+  const applied = await applyImport(appDb, planned.planned, Date.now(), auth.actor);
   if (!applied.ok) return NextResponse.json({ error: applied.error }, { status: 400 });
 
   return NextResponse.json({
@@ -99,6 +99,7 @@ function getHandler() {
     // Birim Fiyat (to resellers, VAT-inclusive) and Desi — both optional (doc 17 §8).
     '32,50',
     '0,5',
+    '5',
   ];
   const csv = '\uFEFF' + [TEMPLATE_HEADERS.join(';'), example.join(';')].join('\r\n') + '\r\n';
   return new NextResponse(csv, {

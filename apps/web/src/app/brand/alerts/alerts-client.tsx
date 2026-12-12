@@ -16,6 +16,7 @@
  * bound × multiplier), as stored when the violation opened.
  */
 
+import { Help } from '@/components/field-help';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { STICKY_HEAD, TableFrame } from '@/components/table';
@@ -311,19 +312,14 @@ export function BrandAlertsClient() {
       <PageHeader
         title="Alarmlar"
         breadcrumb={[{ label: 'Marka Denetimi' }, { label: 'Alarmlar' }]}
-        description={
-          <>
-            Ürünlerinize bağlı kartlarda <strong>buybox&apos;taki satıcı</strong> bandınızın dışında satıyorsa
-            burada görünür. Raporlamadır: hiçbir fiyatı değiştirmez.
-          </>
-        }
+        help="Stok ürününe bağlı bir kartta öne çıkan teklif fiyat sınırlarını aşarsa alarm oluşur. Fiyatlar otomatik değişmez."
       />
 
       {/* First on the page on purpose: an empty list beside a lane that has not read anything is
           not good news, and must not look like it. */}
       {stale.length > 0 && (
         <div className="rounded border border-(--color-danger-border) bg-(--color-danger-bg) p-4">
-          <h2 className="font-semibold text-(--color-danger)">Bu alarmlar güncel veriye dayanmıyor</h2>
+          <h2 className="font-semibold">Bu alarmlar güncel veriye dayanmıyor</h2>
           <ul className="mt-2 space-y-1 text-sm text-(--color-danger)">
             {stale.map((s) => (
               <li key={s.marketplaceCode}>
@@ -339,12 +335,7 @@ export function BrandAlertsClient() {
             ))}
           </ul>
           <p className="mt-2 text-sm text-(--color-danger)">
-            Aşağıda alarm görünmemesi &ldquo;sorun yok&rdquo; anlamına gelmez; &ldquo;bakmadık&rdquo; anlamına
-            gelir.{' '}
-            <Link className="underline" href="/jobs">
-              İşler
-            </Link>{' '}
-            ekranından İlan Taraması işinin açık ve çalışır olduğunu kontrol edin.
+            Bazı alarmlar eksik olabilir. <Link className="underline" href="/jobs">İlan taramasını kontrol edin</Link>
           </p>
         </div>
       )}
@@ -352,6 +343,7 @@ export function BrandAlertsClient() {
       <Section
         id="brand-open-violations"
         title={`Açık ihlaller (${data.open.length})`}
+        help="Fiyatın izin verilen alt veya üst sınırı aştığı kartlar. Kuponlu fiyatın etkisini ihlal türünde görebilirsiniz."
         action={
           data.open.length > 0 && (
             <Button
@@ -411,11 +403,9 @@ export function BrandAlertsClient() {
                     <th className="p-2">İhlal</th>
                     <th className="p-2">Buybox satıcı</th>
                     <th className="p-2 text-right">Fiyat</th>
-                    <th className="p-2 text-right" title="Kartın sınırı: birim sınır × çarpan">
-                      Sınır
-                    </th>
+                    <th className="p-2 text-right">Sınır<Help label="Sınır" text="Birim fiyat sınırının paketteki ürün adediyle çarpılmış hâli." /></th>
                     <th className="p-2 text-right">Fark</th>
-                    <th className="p-2">Süre</th>
+                    <th className="p-2">Süre<Help label="Süre" text="İhlalin ilk görüldüğü andan itibaren geçen zaman." /></th>
                     <th className="p-2">Son görülme</th>
                     <th className="p-2">Bildirim</th>
                   </tr>
@@ -460,18 +450,14 @@ export function BrandAlertsClient() {
         )}
       </Section>
 
-      <Section id="brand-availability" title={`Bulunurluk (${availability.length})`}>
-        <p className="mb-3 text-sm text-(--color-muted)">
-          Bağlı kartlarınızda raf boşaldığında, yalnız yetkisiz satıcılar kaldığında ya da buybox&apos;taki
-          satıcının stoğu {data.lowStockThreshold ?? 3} adedin altına indiğinde burada görünür. Stok,
-          pazaryerinin gösterdiği sayıdır; satıcının gerçek stoğu olmayabilir.
-        </p>
+      <Section id="brand-availability" title={`Bulunurluk (${availability.length})`}
+        help={`Satıcı kalmadığında, yalnızca yetkisiz satıcılar olduğunda veya buybox satıcısının stoğu ${data.lowStockThreshold ?? 3} adedin altına indiğinde uyarı verir. Stok pazaryerinin gösterdiği miktardır.`}>
         {availability.length === 0 ? (
           <EmptyState
             message="Bulunurluk uyarısı yok."
             reason={
               stale.length > 0
-                ? 'Yukarıdaki uyarıya göre veri güncel değil — bu "sorun yok" anlamına gelmez.'
+                ? 'Tarama güncel olmadığı için uyarılar eksik olabilir.'
                 : 'Başarıyla okunan bağlı kartların hepsinde satıcı ve yeterli stok görünüyor.'
             }
           />

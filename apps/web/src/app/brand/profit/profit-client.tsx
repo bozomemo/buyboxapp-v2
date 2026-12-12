@@ -8,6 +8,7 @@
  * Reporting only: nothing here changes a price or an alarm.
  */
 
+import { Help } from '@/components/field-help';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Trash2 } from '@/components/icon';
 import { STICKY_HEAD, TableFrame } from '@/components/table';
@@ -202,7 +203,7 @@ export function ProfitSettingsClient() {
       <PageHeader
         title="Kâr Ayarları"
         breadcrumb={[{ label: 'Marka Denetimi' }, { label: 'Kâr Ayarları' }]}
-        description="İlanlar ekranındaki tahmini satıcı kârının girdileri: sabit satış bedeli, desi tablosu ve komisyon tarifesi. Yalnızca raporlama içindir; hiçbir fiyatı ya da alarmı değiştirmez."
+        help="Bu maliyetler İlanlar ekranında satıcının tahmini kârını hesaplamak için kullanılır. Fiyatlar ve alarm sınırları değişmez."
       />
 
       <Section id="profit-costs" title="Sabit bedel ve desi tablosu" card>
@@ -214,14 +215,14 @@ export function ProfitSettingsClient() {
             />
           )}
           <Field
-            label="Sabit satış bedeli (₺, her satış için)"
-            hint="Trendyol'un her satıştan aldığı sabit bedel"
+            label="Sabit satış bedeli (₺)"
+            help="Trendyol’un her satışta aldığı sabit tutar."
           >
             <TextInput value={fee} onChange={(e) => setFee(e.target.value)} className="w-32" />
           </Field>
           <Field
             label="Varsayılan komisyon (%)"
-            hint="Geçerli komisyon tarifesi olmayan ürünlerde kullanılır. Boş bırakılırsa o ürünlerde kâr tahmini gösterilmez."
+            help="Tarifesi olmayan ürünlerde bu oran kullanılır. Boş bırakırsanız bu ürünler için kâr tahmini gösterilmez."
           >
             <TextInput
               value={defaultRate}
@@ -232,13 +233,8 @@ export function ProfitSettingsClient() {
           </Field>
 
           <div>
-            <p className="mb-2 text-sm font-medium">Desi tablosu</p>
-            <p className="mb-2 text-xs text-(--color-muted)">
-              Her satır, üst sınırına kadar olan desiler içindir; satırlar artan sırada olmalı. Son satırın
-              üst sınırını boş bırakmak &quot;üstü hepsi&quot; demektir. Kargo, satıcının ödediği kargo
-              bedeli; operasyon, o koli için tahmini personel, depolama ve paketleme maliyetidir. Tutarlar KDV
-              dahildir.
-            </p>
+            <p className="text-sm font-semibold">Desi tablosu<Help label="Desi tablosu" text="Her satır bir üst sınıra kadar geçerlidir. Son sınırı boş bırakırsanız daha büyük paketleri de kapsar. Operasyon bedeline depolama, personel ve paketleme dahildir." /></p>
+            <p className="text-xs text-(--color-muted)">Desi sınırlarını küçükten büyüğe, tutarları KDV dahil girin.</p>
             <div className="space-y-2">
               {bands.map((band, i) => (
                 <div key={i} className="flex flex-wrap items-end gap-2">
@@ -302,14 +298,10 @@ export function ProfitSettingsClient() {
         </div>
       </Section>
 
-      <Section id="commission-tariffs" title="Komisyon tarifesi" card>
+      <Section id="commission-tariffs" title="Komisyon tarifesi" card help="Trendyol’dan indirdiğiniz Komisyon Tarifeleri dosyasını olduğu gibi yükleyin. Stoktaki barkodlarla eşleştirilen tarife tüm satıcılara uygulanır. Yıl yükleme tarihinden hesaplanır.">
         <div className="space-y-3">
           <p className="max-w-3xl text-xs text-(--color-muted)">
-            Trendyol satıcı panelindeki <strong>Komisyon Tarifeleri</strong> ekranından indirilen Excel
-            dosyasını değiştirmeden yükleyin. Her ürün için fiyat kademeleri ve dönemin komisyon oranları
-            okunur; ürünler Stok ekranındaki <strong>barkod</strong> ile eşleşir. Dosyada yıl yazmadığı için
-            dönemin yılı yükleme tarihine göre çıkarılır — önizlemedeki tarihleri kontrol edin. Aynı dönemi
-            yeniden yüklemek öncekinin yerine geçer. Tarife her satıcı için aynı kabul edilir.
+            Önizlemede tarihleri kontrol edin. <strong>Aynı dönemi tekrar yüklemek önceki tarifeyi değiştirir.</strong>
           </p>
           <div className="flex flex-wrap items-end gap-3">
             <div className="flex flex-col gap-1 text-sm">

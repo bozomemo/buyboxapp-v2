@@ -11,6 +11,7 @@
  * back.
  */
 
+import { Help } from '@/components/field-help';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { errorMessage } from '@/components/auth-card';
@@ -269,12 +270,13 @@ export function UnmatchedCardsClient() {
       <PageHeader
         title="Eşleşmemiş Kartlar"
         breadcrumb={[{ label: 'Marka Denetimi' }, { label: 'Eşleşmemiş Kartlar' }]}
-        description="Markalarınızın pazaryeri taramasında bulunan ama hiçbir stok ürününüze bağlı olmayan kartlar. Bağlı olmayan kartın bandı, dolayısıyla alarmı yoktur."
+        help="Bu kartların stok bağlantısı yok. Doğru ürüne bağladığınızda fiyat alarmları için belirlediğiniz sınırlar uygulanır."
       />
 
       <Section
         id="brand-unmatched"
-        title={showDismissed ? 'Kenara alınanlar' : 'Kuyruk'}
+        title={showDismissed ? 'Kenara alınanlar' : 'Eşleşme bekleyenler'}
+        help="Size ait olmayan kartları kenara alabilirsiniz. Kartlar silinmez ve daha sonra listeye geri alınabilir."
         action={
           <Button
             type="button"
@@ -285,7 +287,7 @@ export function UnmatchedCardsClient() {
               setPage(0);
             }}
           >
-            {showDismissed ? 'Kuyruğu göster' : 'Kenara alınanlar'}
+            {showDismissed ? 'Bekleyenleri göster' : 'Kenara alınanlar'}
           </Button>
         }
       >
@@ -358,7 +360,6 @@ export function UnmatchedCardsClient() {
                 Son {Math.round(data.newWindowMs / 86_400_000)} günde {formatNumber(data.newCount)} yeni kart.
               </span>
             )}{' '}
-            <span className="text-(--color-muted)">Çok değerlendirilen (çok satan) kart önce gelir.</span>
           </p>
         )}
         {actionError && <p className="mb-2 text-sm text-(--color-danger)">{actionError}</p>}
@@ -385,10 +386,10 @@ export function UnmatchedCardsClient() {
                     {!showDismissed && <th className="w-8 p-2" aria-label="Seçim" />}
                     <th className="p-2">Kart</th>
                     <th className="p-2">Marka</th>
-                    <th className="p-2 text-right">Değerlendirme</th>
+                    <th className="p-2 text-right">Değerlendirme<Help label="Değerlendirme" text="En çok değerlendirme alan kartlar önce listelenir. Bu sayı satılan adetleri göstermez." /></th>
                     <th className="p-2">Satıcı</th>
                     <th className="p-2">İlk görülme</th>
-                    <th className="p-2">Öneri</th>
+                    <th className="p-2">Öneri<Help label="Öneri" text="Barkodu aynı olan stok ürünü önerilir. Bağlamadan önce ürün ve paket adedini kontrol edin." /></th>
                     <th className="p-2">İşlem</th>
                   </tr>
                 </thead>

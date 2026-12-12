@@ -236,7 +236,7 @@ describe('TrackedProductsClient', () => {
     it('sends the seller-count filter', async () => {
       stubFetch(ROUTES);
       render(<TrackedProductsClient />);
-      fireEvent.change(await screen.findByRole('spinbutton', { name: 'Satıcı ≥' }), { target: { value: '3' } });
+      fireEvent.change(await screen.findByRole('spinbutton', { name: 'En az satıcı' }), { target: { value: '3' } });
       await vi.waitFor(() => expect(listCalls().at(-1)).toContain('minSellerCount=3'));
     });
 

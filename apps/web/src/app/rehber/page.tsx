@@ -24,7 +24,7 @@ export default async function GuidePage() {
     <div className="space-y-4">
       <PageHeader
         title="Kullanım Rehberi"
-        description="Uygulamanın nasıl kullanılacağı, sık sorulan sorular ve sorun giderme. Her ekranın sağ üstündeki ? işareti o ekranın bölümünü açar."
+        help="Konuları arayabilir veya bir bölüm seçebilirsiniz. Üst çubuktaki soru işareti bulunduğunuz ekranın rehberini açar."
         breadcrumb={[{ label: 'Sistem' }, { label: 'Rehber' }]}
       />
       <GuideClient topics={topics} />

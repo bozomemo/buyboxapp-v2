@@ -622,6 +622,8 @@ database name. The installer contributes nothing to it and must not persist one.
 
 ## 8. Build pipeline
 
+Every change must pass the [production compatibility requirements](superpowers/specs/2026-12-13-production-compatibility.md). Test the Windows standalone package without development mounts and preserve the production configuration.
+
 Two constraints drive it: the ABI problem of §3.1, and the fact that Chromium's version is
 pinned by Playwright's version, so a hand-assembled `chromium\` folder goes stale silently.
 

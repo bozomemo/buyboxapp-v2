@@ -1,5 +1,7 @@
 'use client';
 
+import { Help } from '@/components/field-help';
+import { cloneElement, isValidElement, useId } from 'react';
 import Link from 'next/link';
 import { formatDateTime, formatDuration } from '@/lib/format';
 import { AlertTriangle, CheckCircle2, Icon, Inbox, Loader2, PauseCircle, type LucideIcon } from './icon';
@@ -28,15 +30,32 @@ import { useConfirm, type ConfirmTone } from './confirm-dialog';
  */
 export function Field({
   label,
+  help,
   hint,
   error,
   children,
 }: {
   label: string;
+  help?: string;
   hint?: string;
   error?: string;
   children: React.ReactNode;
 }) {
+  const generated = useId();
+  // Keep the help button outside the input's label and tab order independent.
+  if (help && isValidElement<{ id?: string }>(children)) {
+    const id = children.props.id ?? generated;
+    return (
+      <div className="flex flex-col gap-1 text-sm">
+        <span className="font-medium">
+          <label htmlFor={id}>{label}</label><Help label={label} text={help} />
+        </span>
+        {cloneElement(children, { id })}
+        {hint && !error && <span className="text-xs text-(--color-muted)">{hint}</span>}
+        {error && <span role="alert" className="text-xs text-(--color-danger)">{error}</span>}
+      </div>
+    );
+  }
   return (
     <label className="flex flex-col gap-1 text-sm">
       <span className="font-medium">{label}</span>
@@ -254,12 +273,14 @@ export function Chip({
 export function Section({
   id,
   title,
+  help,
   action,
   children,
   card = false,
 }: {
   id: string;
   title: string;
+  help?: string;
   action?: React.ReactNode;
   children: React.ReactNode;
   card?: boolean;
@@ -270,9 +291,10 @@ export function Section({
       className={card ? 'rounded-xl border border-(--color-border) bg-(--color-surface) p-5 shadow-(--shadow-card)' : ''}
     >
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id={id} className="text-[15px] font-semibold text-(--color-text)">
-          {title}
-        </h2>
+        <div className="flex items-center">
+          <h2 id={id} className="text-[15px] font-semibold text-(--color-text)">{title}</h2>
+          {help && <Help label={title} text={help} />}
+        </div>
         {action}
       </div>
       {children}
@@ -302,11 +324,13 @@ export function Ago({ at, never = 'hiç' }: { at: number | null | undefined; nev
  */
 export function PageHeader({
   title,
+  help,
   description,
   action,
   breadcrumb,
 }: {
   title: string;
+  help?: string;
   description?: React.ReactNode;
   action?: React.ReactNode;
   breadcrumb?: { label: string; href?: string }[];
@@ -333,7 +357,10 @@ export function PageHeader({
             })}
           </nav>
         )}
-        <h1 className="text-2xl font-bold">{title}</h1>
+        <div className="flex items-center gap-1">
+          <h1 className="text-2xl font-bold">{title}</h1>
+          {help && <Help label={title} text={help} />}
+        </div>
         {description && <p className="mt-1 max-w-2xl text-sm text-(--color-muted)">{description}</p>}
       </div>
       {/* Shrinkable, not `flex-none`: a row of filters passed as `action` must be able to wrap

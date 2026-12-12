@@ -29,7 +29,8 @@ const savedEnv = { ...process.env };
 
 /** Signed in as a Yönetici: these tests are about the route, the guard has its own (doc 18 §7.2). */
 let cookie: string;
-const authedRequest = (input: string, init?: RequestInit): Request => withCookie(new Request(input, init), cookie);
+const authedRequest = (input: string, init?: RequestInit): Request =>
+  withCookie(new Request(input, init), cookie);
 
 beforeEach(async () => {
   dir = mkdtempSync(path.join(tmpdir(), 'buybox-brand-import-'));
@@ -83,7 +84,8 @@ async function post(body: Record<string, unknown>) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-    }), routeContext()
+    }),
+    routeContext(),
   );
   return { status: response.status, body: (await response.json()) as Record<string, never> };
 }
@@ -183,7 +185,9 @@ describe('POST /api/brand-products/import — applying', () => {
   it('writes Birim Fiyat and Desi when the columns are present, and keeps them when they are absent', async () => {
     const withColumns = (line: string) =>
       post({
-        fileBase64: Buffer.from(['﻿' + HEADER + ';Birim Fiyat;Desi', line].join('\r\n'), 'utf8').toString('base64'),
+        fileBase64: Buffer.from(['﻿' + HEADER + ';Birim Fiyat;Desi', line].join('\r\n'), 'utf8').toString(
+          'base64',
+        ),
         fileName: 'liste.csv',
         confirm: true,
       });
@@ -208,7 +212,8 @@ describe('POST /api/brand-products/import — applying', () => {
       ).toString('base64'),
       fileName: 'liste.csv',
     });
-    const problems = (body as unknown as { problems: { errors: { code: string; column?: string }[] }[] }).problems;
+    const problems = (body as unknown as { problems: { errors: { code: string; column?: string }[] }[] })
+      .problems;
     expect(problems[0]!.errors).toEqual([
       { code: 'unparseableUnitPrice', column: 'unitPrice' },
       { code: 'unparseableDesi', column: 'desi' },
@@ -308,7 +313,9 @@ describe('GET /api/brand-products/import', () => {
     expect(text).toContain('Ürün Adı;PSF;Min Fiyat;Max Fiyat;Trendyol Linki;Hepsiburada Linki;Barkod');
     // A BOM and semicolons, so Turkish Excel opens it as a table rather than one column. Checked
     // in bytes: `Response.text()` decodes as UTF-8, and a UTF-8 decoder strips a leading BOM.
-    const bytes = new Uint8Array(await (await GET(authedRequest('http://localhost/'), routeContext())).arrayBuffer());
+    const bytes = new Uint8Array(
+      await (await GET(authedRequest('http://localhost/'), routeContext())).arrayBuffer(),
+    );
     expect([bytes[0], bytes[1], bytes[2]]).toEqual([0xef, 0xbb, 0xbf]);
   });
 });
@@ -350,4 +357,32 @@ describe('POST /api/brand-products/import — Hepsiburada -pm- links (2026-09-25
     expect(preview.body).toMatchObject({ summary: { errorRows: 1 } });
     expect(JSON.stringify(preview.body)).toContain('linkParentProduct');
   });
+});
+
+it('stores the Excel percentage on the product, preserves missing columns and distinguishes blank from zero', async () => {
+  const wb = new ExcelJS.Workbook(),
+    sh = wb.addWorksheet('Ürünler');
+  sh.addRow(['Ürün Adı', 'PSF', 'Trendyol Linki', 'PSF Toleransı (%)']);
+  sh.addRow(['Mama', 100, tyLink('77'), 0.085]);
+  sh.getCell('D2').numFmt = '0.0%';
+  sh.addRow(['Hatalı', 20, tyLink('78'), 107]);
+  const upload = async () =>
+    post({
+      fileName: 'liste.xlsx',
+      fileBase64: Buffer.from(await wb.xlsx.writeBuffer()).toString('base64'),
+      confirm: true,
+    });
+  expect((await upload()).body.summary).toMatchObject({ newProducts: 1, errorRows: 1 });
+  const [p] = await products();
+  const read = async () =>
+    JSON.parse((await configRepo.getAppSetting(appDb, 'brandAudit.productTolerance.' + p!.id))!.value);
+  expect(await read()).toBe(8.5);
+  await post({ ...csvFile('Mama;100;;;' + tyLink('77') + ';;'), confirm: true });
+  expect(await read()).toBe(8.5);
+  sh.getCell('D2').value = 0;
+  await upload();
+  expect(await read()).toBe(0);
+  sh.getCell('D2').value = null;
+  await upload();
+  expect(await read()).toBeNull();
 });

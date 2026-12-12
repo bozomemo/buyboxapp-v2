@@ -28,6 +28,7 @@ const HEADERS = {
   // doc 17 §8 — optional; a file without them leaves the stored values alone.
   unitPrice: ['birim fiyat', 'birim fiyati', 'satici fiyati', 'bayi fiyati', 'unit price'],
   desi: ['desi'],
+  tolerance: ['psf toleransi (%)', 'psf tolerans orani', 'psf toleransi', 'psf tolerans orani (%)'],
 } as const;
 
 export type ImportColumn = keyof typeof HEADERS;
@@ -43,6 +44,7 @@ export const TEMPLATE_HEADERS = [
   'Barkod',
   'Birim Fiyat',
   'Desi',
+  'PSF Toleransı (%)',
 ] as const;
 
 export interface BrandImportFile {
@@ -52,7 +54,13 @@ export interface BrandImportFile {
 }
 
 export type BrandImportParse =
-  | { readonly ok: true; readonly rows: readonly ImportRowInput[]; readonly headerLine: number }
+  | {
+      readonly ok: true;
+      readonly rows: readonly ImportRowInput[];
+      readonly tolerances: Map<number, number | null>;
+      readonly invalidLines: number[];
+      readonly headerLine: number;
+    }
   /** The file could not be read as a table at all — there are no rows to preview (doc 17 §3.5). */
   | { readonly ok: false; readonly error: string };
 
@@ -183,5 +191,41 @@ export async function parseBrandImportFile(file: BrandImportFile): Promise<Brand
     ...(columns.desi === -1 ? {} : { desi: desiCell(at(row.fields, columns.desi)) }),
   }));
 
-  return { ok: true, rows, headerLine: table.headerLine };
+  const col = columnOf('tolerance'),
+    tolerances = new Map<number, number | null>(),
+    invalidLines: number[] = [];
+  // Excel stores a cell displayed as 5% as 0.05. Apply its number format only in this column.
+  let percentages: Map<number, number> | undefined;
+  if (col !== -1 && /\.xlsx$/i.test(file.fileName)) {
+    const { default: ExcelJS } = await import('exceljs');
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.load(
+      Buffer.from(file.fileBase64, 'base64') as unknown as Parameters<typeof book.xlsx.load>[0],
+    );
+    percentages = new Map();
+    for (const row of table.rows) {
+      const cell = book.worksheets[0]?.getCell(row.line, col + 1);
+      const value = cell?.value;
+      const numeric = value && typeof value === 'object' && 'result' in value ? value.result : value;
+      if (typeof numeric === 'number' && cell?.numFmt?.replace(/"[^"]*"|\\./g, '').includes('%'))
+        percentages.set(row.line, Number((numeric * 100).toPrecision(14)));
+    }
+  }
+  if (col !== -1)
+    for (const row of table.rows) {
+      const text = at(row.fields, col).trim();
+      const raw = String(percentages?.get(row.line) ?? text.replace(/^%|%$/g, '').trim());
+      const value = Number(raw.replace(',', '.'));
+      if (text && (!/^\d+(?:[.,]\d+)?$/.test(raw) || !Number.isFinite(value) || value > 100))
+        invalidLines.push(row.line);
+      else tolerances.set(row.line, raw ? value : null);
+    }
+  const invalid = new Set(invalidLines);
+  return {
+    ok: true,
+    rows: rows.filter((r) => !invalid.has(r.line)),
+    tolerances,
+    invalidLines,
+    headerLine: table.headerLine,
+  };
 }

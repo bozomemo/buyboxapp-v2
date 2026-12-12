@@ -57,6 +57,7 @@ async function getHandler() {
     if (url !== null) links.set(`${link.brandProductId}::${link.marketplaceCode}`, url);
   }
 
+  const tolerances = await brandProductsRepo.productTolerances(appDb, products.map((product) => product.id));
   const lines = [TEMPLATE_HEADERS.join(';')];
   for (const p of products) {
     lines.push(
@@ -70,6 +71,7 @@ async function getHandler() {
         p.barcode ?? '',
         money(p.unitPrice),
         formatDesi(p.desi),
+        String(tolerances.get(p.id)??'').replace('.',','),
       ]
         .map(cell)
         .join(';'),
