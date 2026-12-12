@@ -195,6 +195,40 @@ for (const dialect of ALL_DIALECTS) {
       expect(row?.hasSellers).toBe(true);
     }, 30_000);
 
+    it('shows recovery after unchanged offers without rewriting the observation history', async () => {
+      db = await createTestDb(dialect);
+      await seedMarketplace(db.appDb);
+      for (const status of ['fetchFailed', 'parseFailed'] as const) {
+        for (const sold of [true, false]) {
+          const id = await addProduct(db.appDb, `${status}-${sold}`);
+          const record = (at: number, error = false) =>
+            trackedProductsRepo.recordTrackedProductLook(db!.appDb, {
+              trackedProductId: id, observedAt: at, offersHash: error ? null : 'stable',
+              rows: error ? emptyRows(id, at).map(row => ({ ...row, status })) :
+                (sold ? offerRows(id, at) : emptyRows(id, at)),
+            });
+          await record(NOW);
+          await record(NOW + 2, true);
+          expect((await record(NOW + 1)).changed).toBe(false);
+          await record(NOW + 3, true);
+          const latest = () => trackedProductsRepo.latestTrackedProductObservations(db!.appDb, id);
+          expect((await latest())[0]?.status).toBe(status);
+          expect((await record(NOW + 4)).changed).toBe(false);
+          expect((await record(NOW + 5)).changed).toBe(false);
+          const rows = await trackedProductsRepo.trackedProductObservationsSince(db.appDb, id, NOW - 1);
+          const good = sold ? 'ok' : 'noOffers';
+          expect(rows.map(row => row.status)).toEqual([good, status, status]);
+          const batch = await trackedProductsRepo.latestTrackedProductObservationsFor(db.appDb, [id, id]);
+          expect(batch.get(id)).toEqual(await latest());
+          expect(batch.get(id)?.[0]).toMatchObject({ status: good, observedAt: NOW });
+          const product = await trackedProductsRepo.getTrackedProduct(db.appDb, id);
+          expect(product).toMatchObject({ lastScrapedAt: NOW + 5, lastOffersHash: 'stable', hasSellers: sold });
+          await record(NOW + 6, true);
+          expect((await latest())[0]?.status).toBe(status);
+        }
+      }
+    }, 30_000);
+
     /**
      * Since Faz 4 an unchanged look stores nothing at all, so the flag has to come off the
      * look's own rows rather than off what was written — otherwise a product with three stable

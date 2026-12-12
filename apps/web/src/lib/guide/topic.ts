@@ -51,7 +51,7 @@ export type GuideTopic = {
 export type RawTopic = { readonly file: string; readonly source: string };
 
 const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-const ROUTE_PATTERN = /^\/([A-Za-z0-9_\-\[\]]+(\/[A-Za-z0-9_\-\[\]]+)*)?$/;
+const ROUTE_PATTERN = /^\/([A-Za-z0-9_\-[\]]+(\/[A-Za-z0-9_\-[\]]+)*)?$/;
 
 const TR_ASCII: Readonly<Record<string, string>> = { ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u' };
 

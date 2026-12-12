@@ -321,6 +321,9 @@ it('submits the chosen Hepsiburada SKU and clears choices when the link changes'
     if (init?.method === 'POST') {
       const { link } = JSON.parse(String(init.body)) as { link: string };
       submitted.push(link);
+      if (link === choices[0]!.url) {
+        return Response.json({ error: 'Zaten ekli.', existingId: 'tp-1' }, { status: 409 });
+      }
       return link === parent
         ? Response.json({ error: 'Varyant seçin.', choices }, { status: 422 })
         : Response.json({ ok: true });
@@ -339,9 +342,12 @@ it('submits the chosen Hepsiburada SKU and clears choices when the link changes'
   expect(screen.queryByRole('list', { name: 'Varyantlar' })).toBeNull();
   fireEvent.change(input, { target: { value: parent } });
   fireEvent.click(screen.getByRole('button', { name: 'Ekle' }));
+  fireEvent.click(await screen.findByRole('button', { name: '1,8 kg · HBV1' }));
+  const existing = await screen.findByRole('link', { name: 'Listedeki ürünü aç' });
+  expect(existing.getAttribute('href')).toBe('/tracked-products/tp-1');
   fireEvent.click(await screen.findByRole('button', { name: '4 kg · HBV2' }));
   await waitFor(() => expect(screen.queryByRole('list', { name: 'Varyantlar' })).toBeNull());
-  expect(submitted).toEqual([parent, parent, choices[1]!.url]);
+  expect(submitted).toEqual([parent, parent, choices[0]!.url, choices[1]!.url]);
 });
 
 describe('adding a link that is already tracked', () => {

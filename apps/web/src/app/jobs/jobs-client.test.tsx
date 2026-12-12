@@ -305,7 +305,7 @@ describe('run history', () => {
     pendingRestart: false, isCadenceOverride: false, defaultCadenceMs: 86_400_000, perMarketplace: false,
     defaultPayload: {}, enabled: true, nextRunAt: now + 60_000, queued: false, activeRun: null, lastRun: null,
   };
-  function setup() {
+  function setup(result = { jobName: 'ImportListings', itemsOk: 3, itemsFailed: 0 }) {
     stubFetch({
       '/api/jobs': {
         body: {
@@ -320,7 +320,7 @@ describe('run history', () => {
       '/api/jobs/run-history': {
         body: {
           runs: [
-            { id: 'r1', jobName: 'ImportListings', startedAt: now - 84_900, finishedAt: now, state: 'completed', itemsTotal: 3, itemsOk: 3, itemsFailed: 0, error: null, correlationId: 'c' },
+            { id: 'r1', ...result, startedAt: now - 84_900, finishedAt: now, state: 'completed', itemsTotal: 3, error: null, correlationId: 'c' },
           ],
           limit: 200,
         },
@@ -335,6 +335,18 @@ describe('run history', () => {
     await within(table).findByText('Tamamlandı');
     expect(within(table).queryByText('completed')).toBeNull();
     expect(within(table).getByText('1dk 24sn')).toBeTruthy();
+  });
+
+  it.each([
+    ['ResolveSellerIdentity', 0, 3, 'Tüm kayıtlar başarısız'],
+    ['ResolveSellerIdentity', 2, 1, 'Hatalarla tamamlandı'],
+    ['DeliverNotifications', 0, 0, '3 bildirim bekliyor'],
+    ['DeliverNotifications', 1, 1, 'Hatalarla tamamlandı · 1 bekliyor'],
+    ['SweepTrackedProducts', 1, 0, 'Tamamlandı'],
+  ] as const)('shows %s item results (%i ok, %i failed)', async (jobName, itemsOk, itemsFailed, expected) => {
+    setup({ jobName, itemsOk, itemsFailed });
+    const table = await screen.findByRole('table', { name: 'Çalışma geçmişi' });
+    expect(await within(table).findByText(expected)).toBeTruthy();
   });
 
   it('hides runs that had nothing to do, unless asked', async () => {

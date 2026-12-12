@@ -20,6 +20,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { routeContext, signIn, withCookie } from '@/lib/server/auth/test-auth';
 import { GET } from './route';
+import { GET as GET_DETAIL } from './[id]/route';
 import { GET as GET_SELLERS } from './sellers/route';
 
 let dir: string;
@@ -113,6 +114,33 @@ async function look(id: string, sellers: string[], daysAgo = 1): Promise<void> {
     })),
   });
 }
+
+describe('GET /api/tracked-products/[id]', () => {
+  it.each([5, 40])('recovers an unchanged offer first observed %i days ago without inventing chart points', async (age) => {
+    const id = await addProduct('A');
+    await look(id, ['Seller'], age);
+    const observedAt = Date.now() - 2 * DAY;
+    await trackedProductsRepo.recordTrackedProductLook(appDb, {
+      trackedProductId: id,
+      observedAt,
+      offersHash: null,
+      rows: [{
+        id: newId(), trackedProductId: id, observedAt, status: 'fetchFailed', rank: null,
+        sellerName: null, sellerRef: null, price: null, finalPrice: null, offeredStock: null,
+      }],
+    });
+    const read = () => GET_DETAIL(authedRequest(`http://localhost/api/tracked-products/${id}`), routeContext({ id }));
+    expect(await (await read()).json()).toMatchObject({ latestLook: { status: 'fetchFailed' } });
+    await look(id, ['Seller']);
+    const response = await read();
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.latestLook).toMatchObject({ status: 'ok', offers: 1 });
+    expect(body.looks.at(-1)).toMatchObject({ status: 'fetchFailed', observedAt });
+    expect(body.sellers[0].current).toMatchObject({ price: '10000', rank: 1 });
+    expect(body.sellers[0].points).toHaveLength(age === 5 ? 1 : 0);
+  });
+});
 
 describe('GET /api/tracked-products', () => {
   it('orders by review count, most first, and hides nobody-selling cards by default', async () => {

@@ -33,18 +33,27 @@ export function formatBandViolationMessage(
   violations: readonly bandViolationsRepo.BandViolationListRow[],
 ): NotificationMessage {
   const total = violations.length;
-  const shown = violations.slice(0, MAX_VIOLATIONS_PER_MESSAGE);
+  // An opening can wait for configuration while the underlying alarm closes.
+  // Keep the outbox intact, but give actionable alarms the limited space first.
+  const open = violations.filter((v) => v.state === 'open');
+  const resolved = violations.filter((v) => v.state === 'resolved');
+  const shown = [...open, ...resolved].slice(0, MAX_VIOLATIONS_PER_MESSAGE);
   const omitted = total - shown.length;
-  const headline = `${total} yeni fiyat ihlali`;
+  const headline = resolved.length
+    ? `Fiyat alarmları — ${open.length} açık, ${resolved.length} kapandı`
+    : `${total} yeni fiyat ihlali`;
 
-  const lines = [`${headline} — buybox'taki satıcı bandın dışında`, ''];
+  const lines = resolved.length
+    ? [headline, 'Her fiyat, ihlalin en son görüldüğü taramaya aittir.', '']
+    : [`${headline} — buybox'taki satıcı bandın dışında`, ''];
   for (const v of shown) {
     // Brand roadmap §6.7: a breach the coupon alone made is a different talk with the dealer.
     const coupon =
       v.basis === 'coupon' ? ' (yalnız kuponla; raf fiyatı bantta)' : v.priceSource === 'finalPrice' ? ' (kuponlu)' : '';
     const pack = v.unitMultiplier === 1 ? '' : ` ×${v.unitMultiplier}`;
+    const state = resolved.length ? (v.state === 'open' ? '[Açık] ' : '[Kapandı] ') : '';
     lines.push(
-      `• ${v.brandProductName} — ${v.cardLabel}${pack} (${v.marketplaceCode}): ${KIND_TEXT[v.kind]}, ` +
+      `• ${state}${v.brandProductName} — ${v.cardLabel}${pack} (${v.marketplaceCode}): ${KIND_TEXT[v.kind]}, ` +
         `${v.sellerName || 'satıcı adı yok'} ${formatLira(v.observedPrice)}${coupon}, sınır ${formatLira(v.thresholdApplied)}`,
     );
   }
@@ -77,6 +86,7 @@ export function formatBandViolationMessage(
       threshold: v.thresholdApplied.toString(),
       unitMultiplier: v.unitMultiplier,
       firstSeenAt: v.firstSeenAt,
+      ...(resolved.length ? { state: v.state, resolvedAt: v.resolvedAt } : {}),
     })),
     omitted,
   };

@@ -126,6 +126,15 @@ export async function resolveThroughCandidates(
         { url: candidate.productUrl, contentId: candidate.productRef },
         sellerRef,
       );
+      // A provider can return a well-formed page for the buybox owner instead. Never
+      // associate those tax details with our seller, even if the adapter failed to throw.
+      if (
+        snapshot.identity.sellerRef !== sellerRef ||
+        snapshot.identity.marketplaceCode !== source.code ||
+        !snapshot.diagnostics.identityMatched
+      ) {
+        throw new SellerIdentityError('Sayfadaki mağaza, aranan satıcıyla doğrulanamadı.', 'identityMismatch');
+      }
       return { snapshot, lastError: null, attempts };
     } catch (error) {
       lastError =

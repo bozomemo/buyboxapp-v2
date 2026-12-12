@@ -6,7 +6,7 @@
  * `settings.manage` only: it sends a message to real recipients, and an SMS costs money.
  */
 import type { NotificationMessage } from '@buybox/adapters';
-import { channelsFromConfiguration } from '@buybox/jobs';
+import { channelsFromConfiguration, readNotificationRecipients } from '@buybox/jobs';
 import { NextResponse } from 'next/server';
 import { withPermission } from '@/lib/server/auth/guard';
 import { getAppDb } from '@/lib/server/db';
@@ -21,9 +21,22 @@ const TEST_MESSAGE: NotificationMessage = {
 };
 
 async function postHandler(request: Request) {
-  const raw = await readJsonBody<{ channel?: unknown }>(request);
+  const raw = await readJsonBody<{ channel?: unknown; expectedRecipients?: unknown }>(request);
   if (raw === null) return invalidBody();
-  const channels = await channelsFromConfiguration(getAppDb());
+  const appDb = getAppDb();
+  const recipients = await readNotificationRecipients(appDb);
+  // Compare the screen's snapshot to the saved list. Never use request addresses for delivery.
+  if ((raw.channel === 'email' || raw.channel === 'sms') && raw.expectedRecipients !== undefined) {
+    const saved = recipients[raw.channel];
+    const expected = raw.expectedRecipients;
+    if (!Array.isArray(expected) || expected.length !== saved.length || saved.some((v, i) => expected[i] !== v)) {
+      return NextResponse.json(
+        { ok: false, error: 'Kayıtlı alıcılar değişti. Sayfayı yenileyip adresleri kontrol edin.' },
+        { status: 409 },
+      );
+    }
+  }
+  const channels = await channelsFromConfiguration(appDb, process.env, recipients);
   const channel = channels.find((c) => c.code === raw.channel);
   if (!channel) return NextResponse.json({ error: 'Bilinmeyen kanal.' }, { status: 400 });
 

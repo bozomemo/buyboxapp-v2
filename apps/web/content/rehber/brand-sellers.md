@@ -53,6 +53,8 @@ Buybox payı **kayıtlı bakışlar** üzerinden hesaplanır, süre üzerinden d
 
 ## Satıcı kimliği
 
+Kimlik aranırken önce satıcının son taramalarda teklif verdiği aktif ürünler kontrol edilir. Fiyatı sabit kalan teklifler de bu seçime dahildir. Gerekirse geçmişte satış yaptığı kartlara bakılır. Pazaryeri ve satıcı numarası doğrulanamazsa o sayfanın ticari bilgileri kaydedilmez.
+
 **Kimlik**'e tıklayınca tablonun üstünde bir panel açılır. Bir satıcıya ihtar yazacaksanız gereken bilgiler buradadır.
 
 1. Kimlik daha önce okunmadıysa **Kimliği çöz**'e tıklayın. İş kuyruğa alınır ve panel sonucu bekler (**Çözülüyor…**).

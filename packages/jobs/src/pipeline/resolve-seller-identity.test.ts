@@ -227,6 +227,24 @@ describe('ResolveSellerIdentity', () => {
       );
     });
 
+    it('rejects a returned snapshot for a different seller, marketplace or unverified merchant', async () => {
+      const sellerId = await seedSeller();
+      await seedSighting('one');
+      await seedSighting('two');
+      await seedSighting('three');
+      const matching = snapshotFor(SELLER_REF);
+      const source = fakeSource([
+        snapshotFor('another-merchant'),
+        snapshotFor(SELLER_REF, { identity: { marketplaceCode: 'hepsiburada' } }),
+        { ...matching, diagnostics: { ...matching.diagnostics, identityMatched: false } },
+      ]);
+      const result = await resolveSellerIdentity(ctxFor(source, { sellerRef: SELLER_REF }));
+      expect(result).toMatchObject({ itemsOk: 0, itemsFailed: 1 });
+      expect(source.calls).toHaveLength(3);
+      expect(await sellerIdentitiesRepo.getSellerIdentity(db.appDb, sellerId)).toBeUndefined();
+      expect((await competitorSellersRepo.getCompetitorSeller(db.appDb, 'trendyol', SELLER_REF))?.taxNumber).toBeNull();
+    });
+
     it('stores nothing at all when every candidate was about somebody else', async () => {
       // The failure that must never be stored: a tax number on the wrong storefront is a record
       // an operator may act on legally.

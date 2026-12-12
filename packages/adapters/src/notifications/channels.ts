@@ -91,15 +91,9 @@ export function smtpSettingsFromEnv(env: NodeJS.ProcessEnv): SmtpSettings | null
  * any other port upgrades with STARTTLS when the server offers it.
  */
 export async function createSmtpTransport(settings: SmtpSettings): Promise<MailTransport> {
-  // A variable specifier keeps the type checker from requiring the package at build time; the
-  // shape used is the one-method `MailTransport` above.
-  const specifier = 'nodemailer';
-  const mod = (await import(specifier)) as {
-    default?: { createTransport(options: unknown): MailTransport };
-    createTransport?(options: unknown): MailTransport;
-  };
-  const createTransport = mod.createTransport ?? mod.default?.createTransport;
-  if (!createTransport) throw new Error('nodemailer is not installed');
+  // Keep the import lazy but statically discoverable by Next's standalone build.
+  // A computed specifier can compile to an empty module map in the web test route.
+  const { createTransport } = await import('nodemailer');
   return createTransport({
     host: settings.host,
     port: settings.port,

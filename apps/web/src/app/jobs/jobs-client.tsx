@@ -177,6 +177,28 @@ interface JobRunRow {
   correlationId: string;
 }
 
+/** Completion describes the handler, while these counters describe what it achieved. */
+function runResult(run: Pick<JobRunRow, 'state' | 'itemsTotal' | 'itemsOk' | 'itemsFailed'>, jobName: string) {
+  const label = labelOf(JOB_RUN_STATE_LABELS, run.state);
+  if (run.state !== 'completed') {
+    return { label, tone: run.state === 'failed' ? 'text-(--color-danger)' : '' };
+  }
+  // Only the delivery job counts unconfigured channels in the total without attempting them.
+  const waiting = jobName === 'DeliverNotifications'
+    ? Math.max(0, run.itemsTotal - run.itemsOk - run.itemsFailed)
+    : 0;
+  if (run.itemsFailed > 0) {
+    const allFailed = run.itemsFailed === run.itemsTotal && run.itemsOk === 0;
+    const result = allFailed ? 'Tüm kayıtlar başarısız' : 'Hatalarla tamamlandı';
+    return {
+      label: waiting ? `${result} · ${formatNumber(waiting)} bekliyor` : result,
+      tone: allFailed ? 'text-(--color-danger)' : 'text-(--color-warning)',
+    };
+  }
+  if (waiting) return { label: `${formatNumber(waiting)} bildirim bekliyor`, tone: 'text-(--color-warning)' };
+  return { label, tone: '' };
+}
+
 interface MarketplaceOption {
   code: string;
   displayName: string;
@@ -310,6 +332,7 @@ function RunDetailPanel({
   if (!detail) return <p className="py-2 text-xs text-(--color-muted)">Yükleniyor…</p>;
 
   const { run, events } = detail;
+  const outcome = runResult(run, run.jobName);
   const running = run.state === 'running';
   const elapsedMs = (run.finishedAt ?? nowMs) - run.startedAt;
   // A running job whose heartbeat has gone quiet. Distinguishing this from "slow" matters:
@@ -321,7 +344,7 @@ function RunDetailPanel({
     <div className="space-y-3 rounded border border-(--color-border) bg-(--color-bg) p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
         <span className="font-medium">
-          {running ? 'Çalışıyor' : run.state === 'failed' ? 'Başarısız' : 'Tamamlandı'} ·{' '}
+          <span className={outcome.tone}>{outcome.label}</span> ·{' '}
           <span className="text-(--color-muted)">{formatDateTime(run.startedAt)}</span>
         </span>
         <span className="text-(--color-muted)">
@@ -810,7 +833,7 @@ export function JobsClient() {
         İş: labelOf(JOB_LABELS, r.jobName),
         Başlangıç: formatDateTime(r.startedAt),
         'Süre (sn)': r.finishedAt ? ((r.finishedAt - r.startedAt) / 1000).toFixed(1) : '',
-        Durum: labelOf(JOB_RUN_STATE_LABELS, r.state),
+        Durum: runResult(r, r.jobName).label,
         Başarılı: r.itemsOk,
         Toplam: r.itemsTotal,
         Başarısız: r.itemsFailed,
@@ -1016,13 +1039,9 @@ export function JobsClient() {
                         <span title={formatDateTime(job.lastRun.startedAt)}>
                           {formatDuration(Math.max(0, Date.now() - job.lastRun.startedAt))} önce —{' '}
                           <span
-                            className={
-                              job.lastRun.state === 'failed'
-                                ? 'text-(--color-danger)'
-                                : 'text-(--color-muted)'
-                            }
+                            className={runResult(job.lastRun, job.jobName).tone || 'text-(--color-muted)'}
                           >
-                            {labelOf(JOB_RUN_STATE_LABELS, job.lastRun.state)}
+                            {runResult(job.lastRun, job.jobName).label}
                           </span>
                         </span>
                       ) : (
@@ -1367,7 +1386,7 @@ export function JobsClient() {
             onChange={(e) => setHistoryFilter((f) => ({ ...f, state: e.target.value }))}
             options={[
               { value: '', label: 'Tüm durumlar' },
-              { value: 'completed', label: labelOf(JOB_RUN_STATE_LABELS, 'completed') },
+              { value: 'completed', label: 'Tamamlananlar (hatalar dahil)' },
               { value: 'failed', label: labelOf(JOB_RUN_STATE_LABELS, 'failed') },
             ]}
           />
@@ -1430,14 +1449,10 @@ export function JobsClient() {
                           );
                         }
                         if (d.id === 'state') {
+                          const outcome = runResult(r, r.jobName);
                           return (
-                            <td
-                              key={d.id}
-                              className={
-                                r.state === 'failed' ? 'px-3 py-2 text-(--color-danger)' : 'px-3 py-2'
-                              }
-                            >
-                              {labelOf(JOB_RUN_STATE_LABELS, r.state)}
+                            <td key={d.id} className={`px-3 py-2 ${outcome.tone}`}>
+                              {outcome.label}
                             </td>
                           );
                         }

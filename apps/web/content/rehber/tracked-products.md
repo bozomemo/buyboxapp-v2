@@ -97,6 +97,8 @@ Listede bir ürün adına tıklayınca kartın tüm satıcılarını ve fiyat ge
 
 ### Şu An
 
+Bir hata sonrasında tarama başarılı olursa, fiyatlar değişmese de güncel teklifler yeniden görünür. Önceki hata tarama geçmişinde kalır. Fiyat grafiğine fazladan nokta eklenmez.
+
 **Buybox Satıcı**, **Buybox Fiyat**, **En Ucuz Teklif**, **Satıcı Sayısı**, **Toplam Görünen Stok** ve **Son Bakış**. **Toplam Görünen Stok**, stok gösteren satıcıların toplamıdır; hiçbir satıcı stok göstermiyorsa **bilinmiyor**, bazıları göstermiyorsa **en az …** yazar (stoğu bilinmeyen satıcı sıfır sayılmaz). Son bakış başarısız olduysa yanında kırmızı ⚠ ile neden yazar (**Sayfa okunamadı**, **Sayfaya ulaşılamadı**). Altındaki **son değişiklik** teklif listesinin en son ne zaman değiştiğini gösterir; fiyatlar uzun süredir sabitse bu tarih eski olabilir.
 
 ### Satıcılar

@@ -25,6 +25,7 @@
  */
 import {
   and,
+  desc,
   eq,
   gte,
   inArray,
@@ -1446,7 +1447,9 @@ export interface SellerProductTarget {
  * one failure that must never be stored. The caller walks the list until one page answers about
  * the right firm.
  *
- * Ordered by *most recently seen*, because the freshest look is the likeliest to still be true.
+ * Prefer active cards where the last seller-bearing scrape still showed this seller. Unchanged
+ * prices do not write observations, but seller presence advances on every successful scrape.
+ * Fall back to the archive for withdrawn offers and installations without presence history.
  */
 export async function sellerProductTargets(
   appDb: AppDatabase,
@@ -1454,8 +1457,64 @@ export async function sellerProductTargets(
   window: BrandReportWindow,
   limit: number,
 ): Promise<SellerProductTarget[]> {
-  // Written out per dialect, like every other query here: a shared builder cannot be typed
-  // across the three column unions without erasing the very types that catch a mistyped column.
+  if (limit <= 0) return [];
+  type PresenceTable = typeof sqliteSchema.trackedProductSellers
+    | typeof postgresSchema.trackedProductSellers | typeof mysqlSchema.trackedProductSellers;
+  const currentOffer = (p: ProductsTable, t: PresenceTable) => and(
+    sellerMatches(p.marketplaceCode, t.sellerRef, seller),
+    brandScopeClause(p, window),
+    eq(p.isActive, true),
+    eq(p.hasSellers, true),
+    eq(t.lastSeenAt, p.lastSellerSeenAt),
+    gte(t.lastSeenAt, window.sinceMs),
+    lte(t.lastSeenAt, window.untilMs),
+  );
+  const current = await withDialect(appDb, {
+    sqlite: (db) => {
+      const t = sqliteSchema.trackedProductSellers;
+      const p = sqliteSchema.trackedProducts;
+      return db
+        .select({
+          trackedProductId: p.id, marketplaceCode: p.marketplaceCode,
+          productRef: p.productRef, productUrl: p.productUrl, lastSeenAt: t.lastSeenAt,
+        })
+        .from(t)
+        .innerJoin(p, eq(p.id, t.trackedProductId))
+        .where(currentOffer(p, t))
+        .orderBy(desc(t.lastSeenAt), p.id)
+        .limit(limit);
+    },
+    postgres: (db) => {
+      const t = postgresSchema.trackedProductSellers;
+      const p = postgresSchema.trackedProducts;
+      return db
+        .select({
+          trackedProductId: p.id, marketplaceCode: p.marketplaceCode,
+          productRef: p.productRef, productUrl: p.productUrl, lastSeenAt: t.lastSeenAt,
+        })
+        .from(t)
+        .innerJoin(p, eq(p.id, t.trackedProductId))
+        .where(currentOffer(p, t))
+        .orderBy(desc(t.lastSeenAt), p.id)
+        .limit(limit);
+    },
+    mysql: (db) => {
+      const t = mysqlSchema.trackedProductSellers;
+      const p = mysqlSchema.trackedProducts;
+      return db
+        .select({
+          trackedProductId: p.id, marketplaceCode: p.marketplaceCode,
+          productRef: p.productRef, productUrl: p.productUrl, lastSeenAt: t.lastSeenAt,
+        })
+        .from(t)
+        .innerJoin(p, eq(p.id, t.trackedProductId))
+        .where(currentOffer(p, t))
+        .orderBy(desc(t.lastSeenAt), p.id)
+        .limit(limit);
+    },
+  });
+  if (current.length >= limit) return current;
+
   const rows = await withDialect(appDb, {
     sqlite: (db) => {
       const o = sqliteSchema.trackedProductObservations;
@@ -1470,9 +1529,9 @@ export async function sellerProductTargets(
         })
         .from(o)
         .innerJoin(p, eq(p.id, o.trackedProductId))
-        .where(and(okRowsClause(o, window), sellerMatches(p.marketplaceCode, o.sellerRef, seller)))
+        .where(and(brandScopeClause(p, window), okRowsClause(o, window), sellerMatches(p.marketplaceCode, o.sellerRef, seller)))
         .groupBy(o.trackedProductId, p.marketplaceCode, p.productRef, p.productUrl)
-        .orderBy(sql`max(${o.observedAt}) desc`)
+        .orderBy(sql`max(${o.observedAt}) desc`, o.trackedProductId)
         .limit(limit);
     },
     postgres: (db) => {
@@ -1488,9 +1547,9 @@ export async function sellerProductTargets(
         })
         .from(o)
         .innerJoin(p, eq(p.id, o.trackedProductId))
-        .where(and(okRowsClause(o, window), sellerMatches(p.marketplaceCode, o.sellerRef, seller)))
+        .where(and(brandScopeClause(p, window), okRowsClause(o, window), sellerMatches(p.marketplaceCode, o.sellerRef, seller)))
         .groupBy(o.trackedProductId, p.marketplaceCode, p.productRef, p.productUrl)
-        .orderBy(sql`max(${o.observedAt}) desc`)
+        .orderBy(sql`max(${o.observedAt}) desc`, o.trackedProductId)
         .limit(limit);
     },
     mysql: (db) => {
@@ -1506,22 +1565,20 @@ export async function sellerProductTargets(
         })
         .from(o)
         .innerJoin(p, eq(p.id, o.trackedProductId))
-        .where(and(okRowsClause(o, window), sellerMatches(p.marketplaceCode, o.sellerRef, seller)))
+        .where(and(brandScopeClause(p, window), okRowsClause(o, window), sellerMatches(p.marketplaceCode, o.sellerRef, seller)))
         .groupBy(o.trackedProductId, p.marketplaceCode, p.productRef, p.productUrl)
-        .orderBy(sql`max(${o.observedAt}) desc`)
+        .orderBy(sql`max(${o.observedAt}) desc`, o.trackedProductId)
         .limit(limit);
     },
   });
 
   // `max(...)` comes back as a string from node-postgres and mysql2; coerced at the boundary
   // like every other aggregate in this file.
-  return rows.map((row) => ({
-    trackedProductId: row.trackedProductId,
-    marketplaceCode: row.marketplaceCode,
-    productRef: row.productRef,
-    productUrl: row.productUrl,
-    lastSeenAt: Number(row.lastSeenAt),
-  }));
+  const present = new Set(current.map((row) => row.trackedProductId));
+  const fallback = rows
+    .filter((row) => !present.has(row.trackedProductId))
+    .map((row) => ({ ...row, lastSeenAt: Number(row.lastSeenAt) }));
+  return [...current, ...fallback].slice(0, limit);
 }
 
 // --------------------------------------- below the brand's own list price (2026-09-03)

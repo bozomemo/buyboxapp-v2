@@ -33,8 +33,23 @@ async function getHandler(request: Request, { params }: { params: Promise<{ id: 
   const rows = await trackedProductsRepo.trackedProductObservationsSince(appDb, id, sinceMs);
 
   const looks = summariseLooks(rows);
-  const latestLook = looks[looks.length - 1] ?? null;
-  const sellers = seriesBySeller(rows, latestLook?.observedAt ?? null);
+  let latestLook = looks[looks.length - 1] ?? null;
+  // A stable offer can predate the history window or a transient error. Resolve the
+  // current snapshot separately and keep the chart and error log strictly historical.
+  let sellerRows = rows;
+  if (
+    product.lastOffersHash && product.lastScrapedAt != null &&
+    product.lastScrapedAt >= sinceMs &&
+    (!latestLook || (product.lastScrapedAt > latestLook.observedAt &&
+      (latestLook.status === 'fetchFailed' || latestLook.status === 'parseFailed')))
+  ) {
+    const current = await trackedProductsRepo.latestTrackedProductObservations(appDb, id);
+    if (current.length > 0) {
+      latestLook = summariseLooks(current)[0] ?? null;
+      if (current[0]!.observedAt < sinceMs) sellerRows = [...current, ...rows];
+    }
+  }
+  const sellers = seriesBySeller(sellerRows, latestLook?.observedAt ?? null);
 
   return NextResponse.json({
     product: {
@@ -86,7 +101,7 @@ async function getHandler(request: Request, { params }: { params: Promise<{ id: 
       previousPrice: s.previousPrice?.toString() ?? null,
       firstSeenAt: s.firstSeenAt,
       lastSeenAt: s.lastSeenAt,
-      points: s.points.map((p) => ({
+      points: s.points.filter((p) => p.observedAt >= sinceMs).map((p) => ({
         observedAt: p.observedAt,
         rank: p.rank,
         price: p.price?.toString() ?? null,

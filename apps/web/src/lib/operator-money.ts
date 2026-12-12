@@ -27,7 +27,7 @@ const DOT_DECIMAL = /^-?\d+(?:\.\d{1,2})?$/;
 function bare(input: string): string {
   return input
     .trim()
-    .replace(/ /g, ' ')
+    .replace(/\u00a0/g, ' ')
     .replace(/^₺\s*/, '')
     .replace(/\s*(₺|TL)$/i, '')
     .trim();

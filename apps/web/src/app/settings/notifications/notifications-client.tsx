@@ -53,7 +53,7 @@ export function NotificationsClient() {
 
   const load = useCallback(() => {
     setLoadError(null);
-    fetch('/api/settings/notifications')
+    return fetch('/api/settings/notifications')
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Bildirim ayarları yüklenemedi (HTTP ${r.status}).`))))
       .then((body: Data) => {
         setData(body);
@@ -63,7 +63,7 @@ export function NotificationsClient() {
       .catch((e: unknown) => setLoadError(e instanceof Error ? e.message : String(e)));
   }, []);
 
-  useEffect(load, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   async function save() {
     setBusy('save');
@@ -76,30 +76,45 @@ export function NotificationsClient() {
       });
       const body = (await res.json()) as { error?: string };
       setBanner(res.ok ? { ok: true, message: 'Alıcılar kaydedildi.' } : { ok: false, message: body.error ?? 'Kaydedilemedi.' });
-      if (res.ok) load();
+      if (res.ok) await load();
+    } catch {
+      setBanner({ ok: false, message: 'Kayıt sonucu alınamadı. Bağlantınızı kontrol edip sayfayı yenileyin.' });
     } finally {
       setBusy(null);
     }
   }
 
   async function sendTest(code: ChannelCode) {
+    if (!data || recipientsChanged(code)) return;
     setBusy(code);
     setBanner(null);
     try {
       const res = await fetch('/api/settings/notifications/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ channel: code }),
+        body: JSON.stringify({
+          channel: code,
+          expectedRecipients: code === 'webhook' ? undefined : data.recipients[code],
+        }),
       });
       const body = (await res.json()) as { ok?: boolean; error?: string };
       setBanner(
-        body.ok
+        res.ok && body.ok
           ? { ok: true, message: `${CHANNEL_LABELS[code]} test mesajı gönderildi.` }
           : { ok: false, message: `${CHANNEL_LABELS[code]} test mesajı gönderilemedi: ${body.error ?? 'bilinmeyen hata'}` },
       );
+    } catch {
+      setBanner({ ok: false, message: 'Gönderim sonucu alınamadı. Tekrar denemeden önce alıcıyı kontrol edin.' });
     } finally {
       setBusy(null);
     }
+  }
+
+  function recipientsChanged(code: ChannelCode) {
+    if (!data || code === 'webhook') return false;
+    const draft = splitLines(code === 'email' ? email : sms);
+    const saved = data.recipients[code];
+    return draft.length !== saved.length || draft.some((value, i) => value !== saved[i]);
   }
 
   if (loadError) return <ErrorState message={loadError} onRetry={load} />;
@@ -109,11 +124,12 @@ export function NotificationsClient() {
 
   return (
     <div className="flex max-w-[720px] flex-col gap-4">
-      <p className="text-sm text-(--color-muted)">
-        Yeni açılan her fiyat bandı ihlali aşağıdaki kanallardan bildirilir. Devam eden ve kapanan ihlaller
-        bildirilmez. Aynı satıcı 6 saat içinde yeniden bandın dışına çıkarsa kayıt tutulur ama tekrar
-        bildirilmez.
-      </p>
+      {data.counts.some((c) => c.state === 'pending' && c.n > 0) && (
+        <p className="rounded border border-(--color-warning) p-3 text-sm" role="note">
+          Bekleyen bildirimler var. Kanal hazır olduğunda bildirim işi eski alarmları da kayıtlı
+          alıcılara gönderebilir. Test gönderimi bu kuyruğu çalıştırmaz.
+        </p>
+      )}
 
       <PermissionFieldset permission="settings.manage">
       <Section id="notification-channels" title="Kanallar" card>
@@ -128,6 +144,11 @@ export function NotificationsClient() {
                   </span>
                 </div>
                 <div className="text-xs text-(--color-muted)">{CHANNEL_HELP[channel.code]}</div>
+                {recipientsChanged(channel.code) ? (
+                  <p className="mt-1 text-xs text-(--color-warning)">Test için önce alıcıları kaydedin.</p>
+                ) : channel.code !== 'webhook' && channel.ready ? (
+                  <p className="mt-1 text-xs">Test, kayıtlı {data.recipients[channel.code].length} alıcıya gider.</p>
+                ) : null}
                 {countsOf(channel.code).length > 0 && (
                   <div className="mt-1 text-xs text-(--color-muted)">
                     {countsOf(channel.code)
@@ -140,7 +161,8 @@ export function NotificationsClient() {
                 variant="secondary"
                 size="sm"
                 type="button"
-                disabled={!channel.ready || busy !== null}
+                aria-label={`${CHANNEL_LABELS[channel.code]} test mesajı gönder`}
+                disabled={!channel.ready || busy !== null || recipientsChanged(channel.code)}
                 onClick={() => void sendTest(channel.code)}
               >
                 {busy === channel.code ? 'Gönderiliyor…' : 'Test gönder'}
@@ -156,8 +178,9 @@ export function NotificationsClient() {
             {/* kit-exempt: multi-line list input, the kit has no textarea control */}
             <textarea
               className="min-h-28 w-full rounded border border-(--color-border) bg-(--color-surface) p-2 text-sm"
+              disabled={busy !== null}
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => { setEmail(e.target.value); setBanner(null); }}
               placeholder="marka@ornek.com"
             />
           </Field>
@@ -165,8 +188,9 @@ export function NotificationsClient() {
             {/* kit-exempt: multi-line list input, the kit has no textarea control */}
             <textarea
               className="min-h-28 w-full rounded border border-(--color-border) bg-(--color-surface) p-2 text-sm"
+              disabled={busy !== null}
               value={sms}
-              onChange={(e) => setSms(e.target.value)}
+              onChange={(e) => { setSms(e.target.value); setBanner(null); }}
               placeholder="0532 123 45 67"
             />
           </Field>

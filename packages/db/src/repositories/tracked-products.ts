@@ -810,71 +810,8 @@ export async function latestTrackedProductObservations(
   appDb: AppDatabase,
   trackedProductId: string,
 ): Promise<TrackedProductObservationRow[]> {
-  return withDialect(appDb, {
-    sqlite: async (db) => {
-      const latest = (
-        await db
-          .select({ observedAt: sqliteSchema.trackedProductObservations.observedAt })
-          .from(sqliteSchema.trackedProductObservations)
-          .where(eq(sqliteSchema.trackedProductObservations.trackedProductId, trackedProductId))
-          .orderBy(desc(sqliteSchema.trackedProductObservations.observedAt))
-          .limit(1)
-      )[0];
-      if (!latest) return [];
-      return db
-        .select()
-        .from(sqliteSchema.trackedProductObservations)
-        .where(
-          and(
-            eq(sqliteSchema.trackedProductObservations.trackedProductId, trackedProductId),
-            eq(sqliteSchema.trackedProductObservations.observedAt, latest.observedAt),
-          ),
-        )
-        .orderBy(sqliteSchema.trackedProductObservations.rank);
-    },
-    postgres: async (db) => {
-      const latest = (
-        await db
-          .select({ observedAt: postgresSchema.trackedProductObservations.observedAt })
-          .from(postgresSchema.trackedProductObservations)
-          .where(eq(postgresSchema.trackedProductObservations.trackedProductId, trackedProductId))
-          .orderBy(desc(postgresSchema.trackedProductObservations.observedAt))
-          .limit(1)
-      )[0];
-      if (!latest) return [];
-      return db
-        .select()
-        .from(postgresSchema.trackedProductObservations)
-        .where(
-          and(
-            eq(postgresSchema.trackedProductObservations.trackedProductId, trackedProductId),
-            eq(postgresSchema.trackedProductObservations.observedAt, latest.observedAt),
-          ),
-        )
-        .orderBy(postgresSchema.trackedProductObservations.rank);
-    },
-    mysql: async (db) => {
-      const latest = (
-        await db
-          .select({ observedAt: mysqlSchema.trackedProductObservations.observedAt })
-          .from(mysqlSchema.trackedProductObservations)
-          .where(eq(mysqlSchema.trackedProductObservations.trackedProductId, trackedProductId))
-          .orderBy(desc(mysqlSchema.trackedProductObservations.observedAt))
-          .limit(1)
-      )[0];
-      if (!latest) return [];
-      return db
-        .select()
-        .from(mysqlSchema.trackedProductObservations)
-        .where(
-          and(
-            eq(mysqlSchema.trackedProductObservations.trackedProductId, trackedProductId),
-            eq(mysqlSchema.trackedProductObservations.observedAt, latest.observedAt),
-          ),
-        )
-        .orderBy(mysqlSchema.trackedProductObservations.rank);
-    },
-  }) as Promise<TrackedProductObservationRow[]>;
+  const current = await latestTrackedProductObservationsFor(appDb, [trackedProductId]);
+  return current.get(trackedProductId) ?? [];
 }
 
 /**
@@ -1411,11 +1348,11 @@ export async function queryTrackedProducts(
 }
 
 /** SQLite's bound-parameter ceiling is the tightest of the three; stay well under it. */
-const ID_CHUNK = 500;
+const ID_CHUNK = 450; // The look query binds each id twice (SQLite's older limit is 999).
 
 /**
  * The latest look of each product in `ids` — the same rows `latestTrackedProductObservations`
- * returns per id, read in one query per chunk instead of two per row (2026-11-08 seller filters
+ * returns per id, read in one query per chunk instead of one per row (2026-11-08 seller filters
  * spec §6: a 200-row page made 400 queries). Products never looked at are absent from the map.
  *
  * "Latest" is one grouped `max(observed_at)` over the chunk, matched back as a row value. It was
@@ -1429,7 +1366,20 @@ const ID_CHUNK = 500;
  */
 function latestLookClause(productCol: AnyColumn, observedCol: AnyColumn, ids: readonly string[]): SQL {
   const list = sql.join(ids.map((id) => sql`${id}`), sql`, `);
-  return sql`(${productCol}, ${observedCol}) in (select o2.tracked_product_id, max(o2.observed_at) from tracked_product_observations o2 where o2.tracked_product_id in (${list}) group by o2.tracked_product_id)`;
+  // Every failure writes a row. If the scrape clock advanced *past* it with a known
+  // offers hash, an unchanged success was deduplicated. Reuse the real snapshot,
+  // including noOffers, without manufacturing price history or hiding a fresh error.
+  return sql`(${productCol}, ${observedCol}) in (
+    select o2.tracked_product_id,
+      coalesce(max(case
+        when o2.status in ('fetchFailed', 'parseFailed')
+          and p2.last_offers_hash is not null and p2.last_scraped_at > o2.observed_at
+        then null else o2.observed_at end), max(o2.observed_at))
+    from tracked_product_observations o2
+    inner join tracked_products p2 on p2.id = o2.tracked_product_id
+    where o2.tracked_product_id in (${list})
+    group by o2.tracked_product_id
+  )`;
 }
 
 export async function latestTrackedProductObservationsFor(

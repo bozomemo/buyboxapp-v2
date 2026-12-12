@@ -93,7 +93,11 @@ Değişiklik, arka plan servisi bir sonraki başlatıldığında geçerli olur.
 
 ## Çalışma Geçmişi
 
-Geçmiş çalışmaların listesi. Üstteki listelerden işe (**Tüm işler**) ve duruma (**Tüm durumlar**, **Tamamlandı**, **Başarısız**) göre süzebilirsiniz. **Boş çalışmaları gizle** kutusu işaretli gelir: yapacak işi olmadan biten çalışmalar (örneğin her dakika çalışan ve gönderecek bildirimi olmayan **Bildirim Gönderimi 0/0**) listede gösterilmez; görmek için işareti kaldırın. Başarısız çalışmalar her zaman gösterilir. Sütunlar: **İş**, **Başlangıç**, **Süre** (örneğin **1dk 24sn**), **Durum**, **Öğeler** (ör. "180/200 başarılı, 20 başarısız") ve **Hata**.
+Bir iş sonuna kadar çalışsa bile bazı kayıtları işleyemeyebilir. **Hatalarla tamamlandı** yazıyorsa başarılı ve başarısız kayıt sayılarını kontrol edin. **Tüm kayıtlar başarısız** yazıyorsa o çalışmada hiçbir kayıt başarıyla işlenememiştir. İki sonuç da tamamlanan işler filtresinde görünür.
+
+**Bildirim bekliyor** sayısı o çalışmada gönderim için hazır olmayan kanallardaki kayıtların toplamıdır. Aynı alarm e-posta, SMS ve webhook için ayrı ayrı sayılabilir. Güncel sayıları [Bildirimler](/rehber/settings-notifications) ekranında görebilirsiniz.
+
+Geçmiş çalışmaların listesi. Üstteki listelerden işe (**Tüm işler**) ve duruma (**Tüm durumlar**, **Tamamlananlar (hatalar dahil)**, **Başarısız**) göre süzebilirsiniz. **Boş çalışmaları gizle** kutusu işaretli gelir: yapacak işi olmadan biten çalışmalar (örneğin her dakika çalışan ve gönderecek bildirimi olmayan **Bildirim Gönderimi 0/0**) listede gösterilmez; görmek için işareti kaldırın. Başarısız çalışmalar her zaman gösterilir. Sütunlar: **İş**, **Başlangıç**, **Süre** (örneğin **1dk 24sn**), **Durum**, **Öğeler** (ör. "180/200 başarılı, 20 başarısız") ve **Hata**.
 
 **Sütunlar** menüsüyle sütunları gizleyip sıralayabilir, **Excel'e Aktar** ile listeyi dosya olarak indirebilirsiniz.
 

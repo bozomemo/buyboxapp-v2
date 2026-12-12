@@ -70,6 +70,25 @@ describe('formatBandViolationMessage', () => {
     expect(message.items).toEqual([expect.objectContaining({ basis: 'coupon' })]);
   });
 
+  it('keeps actionable alarms visible even if a backlog of closed alarms exceeds the message cap', () => {
+    const closed = Array.from({ length: 12 }, (_, i) => violation(i, { state: 'resolved', resolvedAt: 50 }));
+    const message = formatBandViolationMessage([...closed, violation(50)]);
+    expect(message.subject).toBe('Fiyat alarmları — 1 açık, 12 kapandı');
+    expect(message.shortText).toContain('1 açık, 12 kapandı (03:00)');
+    expect(message.text).toContain('[Açık]');
+    expect(message.text).toContain('[Kapandı]');
+    expect(message.items[0]).toMatchObject({ id: 'v50', state: 'open' });
+    expect(message.items[1]).toMatchObject({ id: 'v0', state: 'resolved', resolvedAt: 50 });
+    expect(message.omitted).toBe(3);
+  });
+
+  it('never describes an already closed alarm as current', () => {
+    const message = formatBandViolationMessage([violation(1, { state: 'resolved', resolvedAt: 1 })]);
+    expect(message.text).toContain('0 açık, 1 kapandı');
+    expect(message.text).not.toContain('bandın dışında');
+    expect(message.shortText).not.toContain('yeni');
+  });
+
   it('caps the list at 10 and counts the rest', () => {
     const message = formatBandViolationMessage(Array.from({ length: 13 }, (_, i) => violation(i)));
     expect(message.subject).toBe('13 yeni fiyat ihlali');

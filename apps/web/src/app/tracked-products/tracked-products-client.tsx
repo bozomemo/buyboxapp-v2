@@ -493,10 +493,13 @@ export function TrackedProductsClient() {
         load();
       } else {
         const data = (await res.json()) as { error?: string; existingId?: string; choices?: VariantChoice[] };
-        setChoices(data.choices ?? []);
+        // A rejected variant (for example a duplicate) should not cost another family lookup.
+        if (selectedLink === link || data.choices) setChoices(data.choices ?? []);
         setError(data.error ?? 'Eklenemedi.');
         setExistingId(data.existingId ?? null);
       }
+    } catch {
+      setError('Ekleme sonucu alınamadı. Yeniden denemeden önce takip listesini kontrol edin.');
     } finally {
       setBusy(false);
     }
@@ -830,7 +833,7 @@ export function TrackedProductsClient() {
           <div className="flex items-center gap-2">
             {/* The add-by-link form, moved out of the page body into the header (spec §5 item 1). */}
             <PermissionFieldset permission="catalogue.manage">
-            <PopoverButton label="+ Link ile ekle" align="right" panelClassName="w-[28rem]">
+            <PopoverButton label="+ Link ile ekle" align="right" panelClassName="w-[28rem] max-w-[calc(100vw-2rem)]">
               <div className="flex flex-col gap-2">
                 <Field label="Ürün linki">
                   <TextInput
@@ -844,6 +847,7 @@ export function TrackedProductsClient() {
                 <Field label="Etiket (opsiyonel)">
                   <TextInput
                     value={label}
+                    disabled={busy}
                     onChange={(e) => setLabel(e.target.value)}
                     placeholder="Kolay tanımak için bir isim"
                     className="w-full"
@@ -858,10 +862,15 @@ export function TrackedProductsClient() {
                   <ul aria-label="Varyantlar" className="max-h-64 overflow-auto">
                     {choices.map(choice => (
                       <li key={choice.sku}>
-                        <button type="button" disabled={busy} onClick={() => void add(choice.url)}
-                          className="block w-full rounded p-2 text-left hover:underline">
-                          {choice.label} · {choice.sku}
-                        </button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          disabled={busy}
+                          onClick={() => void add(choice.url)}
+                          className="h-auto! w-full justify-start! py-2 text-left"
+                        >
+                          <span className="min-w-0 wrap-anywhere">{choice.label} · {choice.sku}</span>
+                        </Button>
                       </li>
                     ))}
                   </ul>

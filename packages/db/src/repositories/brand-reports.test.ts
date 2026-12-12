@@ -1196,6 +1196,37 @@ for (const dialect of ALL_DIALECTS) {
     });
 
     describe('sellerProductTargets (Faz 7)', () => {
+      it('prefers unchanged current offers over recent withdrawals, preserving scoped, unique fallback pages', async () => {
+        db = await createTestDb(dialect);
+        const { appDb } = db;
+        const { brandId } = await seed(appDb);
+        const stable = await addProduct(appDb, brandId, 'stable');
+        const gone = await addProduct(appDb, brandId, 'gone');
+        const record = (id: string, daysAgo: number, sellerRef: string) => {
+          const observedAt = NOW - daysAgo * DAY;
+          return trackedProductsRepo.recordTrackedProductLook(appDb, {
+            trackedProductId: id, observedAt, offersHash: sellerRef,
+            rows: [{
+              id: newId(), trackedProductId: id, observedAt, status: 'ok', rank: 1, sellerRef,
+              sellerName: sellerRef, price: lira(100), finalPrice: lira(100), offeredStock: 1,
+            }],
+          });
+        };
+        await record(stable, 40, 'a');
+        expect((await record(stable, 4, 'a')).changed).toBe(false);
+        await record(gone, 2, 'a');
+        await record(gone, 1, 'b');
+        const seller = { marketplaceCode: MARKETPLACE, sellerRef: 'a' };
+        const targets = (limit: number, window = WINDOW) =>
+          brandReportsRepo.sellerProductTargets(appDb, seller, window, limit);
+        expect(await targets(1)).toMatchObject([{ trackedProductId: stable, lastSeenAt: NOW - 4 * DAY }]);
+        expect((await targets(4, { ...WINDOW, sinceMs: NOW - 50 * DAY })).map((t) => t.trackedProductId))
+          .toEqual([stable, gone]);
+        expect(await targets(1, { ...WINDOW, untilMs: NOW - 5 * DAY })).toEqual([]);
+        expect(await brandReportsRepo.sellerProductTargets(appDb, seller, { ...WINDOW, watchedBrandIds: [] }, 4))
+          .toEqual([]);
+      }, 30_000);
+
       it('answers with the pages this seller was seen on, freshest first', async () => {
         // A merchant-scoped request needs a product the seller is actually on, and the most
         // recent sighting is the likeliest to still be true.

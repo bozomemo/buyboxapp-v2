@@ -23,11 +23,11 @@ import { invalidBody, readJsonBody } from '@/lib/server/request-body';
 
 async function getHandler() {
   const appDb = getAppDb();
-  const [channels, recipients, counts] = await Promise.all([
-    channelsFromConfiguration(appDb),
+  const [recipients, counts] = await Promise.all([
     readNotificationRecipients(appDb),
     notificationDeliveriesRepo.countByChannelAndState(appDb),
   ]);
+  const channels = await channelsFromConfiguration(appDb, process.env, recipients);
   return NextResponse.json({
     channels: channels.map((channel) => {
       const readiness = channel.readiness();

@@ -12,7 +12,8 @@ routes:
 
 Kurallar:
 
-- Yalnızca **yeni açılan** her ihlal bildirilir. Devam eden ve kapanan ihlaller bildirilmez.
+- Bir ihlal açılınca bildirim kuyruğuna eklenir. Devam etmesi veya kapanması ayrı bir bildirim oluşturmaz.
+- Gönderim gecikirse bu sırada kapanan alarmlar özette **Kapandı** olarak işaretlenir. Önce açık alarmlar listelenir. Her fiyat, ihlalin son görüldüğü taramaya aittir.
 - Aynı satıcı 6 saat içinde yeniden bandın dışına çıkarsa kayıt tutulur ama tekrar bildirilmez.
 
 İhlallerin kendisini [Satıcı Politikası](/rehber/seller-policy) ve [Marka Alarmları](/rehber/brand-alerts) bölümlerinde bulabilirsiniz.
@@ -34,7 +35,9 @@ Webhook adresi, e-posta sunucusu veya SMS sağlayıcısı ayarlanmamışsa kurul
 
 Kanalda gönderim yapıldıysa altında sayılar görünür: **gönderildi**, **bekliyor**, **başarısız**, **sessiz dönemde** (6 saat kuralı nedeniyle gönderilmedi).
 
-**Test gönder** o kanaldan bir deneme mesajı gönderir ve sonucu ekranın altında gösterir. Kanal hazır değilse düğme soluk görünür.
+**Test gönder** yalnızca seçilen kanaldan bir deneme mesajı gönderir. E-posta ve SMS testleri o kanaldaki tüm kayıtlı alıcılara gider. Listeyi değiştirdiyseniz önce kaydedin. Başka bir kullanıcı alıcıları değiştirdiyse ekranı yenileyip listeyi kontrol edin.
+
+Test gönderimi bekleyen bildirimleri göndermez. Kanal hazır olduğunda bildirim işi çalışırsa eski alarmlar da kayıtlı alıcılara gidebilir.
 
 ## Alıcılar
 

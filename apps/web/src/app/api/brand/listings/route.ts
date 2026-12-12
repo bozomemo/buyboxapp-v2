@@ -153,9 +153,10 @@ async function getHandler(request: Request) {
   });
 
   const ids = rows.map((r) => r.id);
-  const [links, openViolations] = await Promise.all([
+  const [links, openViolations, currentOffers] = await Promise.all([
     brandProductsRepo.cardLinksForTrackedProducts(appDb, ids),
     bandViolationsRepo.openViolationsForCards(appDb, ids),
+    trackedProductsRepo.latestTrackedProductObservationsFor(appDb, ids),
   ]);
 
   // Read once per page, not per row: the tariffs in force now for this page's products, and the
@@ -170,16 +171,8 @@ async function getHandler(request: Request) {
     readSellerProfitSettings(appDb),
   ]);
 
-  // Bounded by the page size (or the export cap), like the tracked-products grid's own
-  // enrichment — İlanlar is tens of rows by design, not thousands.
-  const withLatest = await Promise.all(
-    rows.map(async (row) => ({
-      row,
-      latest: await trackedProductsRepo.latestTrackedProductObservations(appDb, row.id),
-    })),
-  );
-
-  const listings: ListingRow[] = withLatest.map(({ row, latest }) => {
+  const listings: ListingRow[] = rows.map((row) => {
+    const latest = currentOffers.get(row.id) ?? [];
     const market = marketSnapshot(
       latest.map((o) => ({
         status: o.status,

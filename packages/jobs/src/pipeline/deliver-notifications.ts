@@ -23,7 +23,7 @@ import { bandViolationsRepo, eventsRepo, newId, notificationDeliveriesRepo, type
 import { createLogger } from '@buybox/shared';
 import { z } from 'zod';
 import type { JobContext, JobResult } from '../job.js';
-import { NOTIFY_MAX_ATTEMPTS, readNotificationRecipients } from '../notify-config.js';
+import { NOTIFY_MAX_ATTEMPTS, readNotificationRecipients, type NotificationRecipients } from '../notify-config.js';
 import { formatBandViolationMessage } from './band-notifications.js';
 
 export const DELIVER_NOTIFICATIONS_JOB = 'DeliverNotifications';
@@ -42,8 +42,10 @@ const PENDING_BATCH = 500;
 export async function channelsFromConfiguration(
   appDb: AppDatabase,
   env: NodeJS.ProcessEnv = process.env,
+  savedRecipients?: NotificationRecipients,
 ): Promise<NotificationChannel[]> {
-  const recipients = await readNotificationRecipients(appDb);
+  // The settings screen may have read a snapshot already to check for concurrent edits.
+  const recipients = savedRecipients ?? await readNotificationRecipients(appDb);
   return [
     new WebhookChannel(env.ALERTS_WEBHOOK_URL?.trim() || undefined),
     new EmailChannel(smtpSettingsFromEnv(env), recipients.email),

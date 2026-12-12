@@ -87,6 +87,15 @@ describe('/api/settings/notifications', () => {
     expect(((await refused.json()) as { error: string }).error).toContain('Geçersiz e-posta adresi: nope');
   });
 
+  it.each(['email', 'sms'])('blocks a test send when another session has changed %s recipients', async (channel) => {
+    const response = await TEST(
+      request('http://x/api/settings/notifications/test', json({ channel, expectedRecipients: ['old@example.org'] })),
+      routeContext(),
+    );
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ ok: false, error: expect.stringContaining('alıcılar değişti') });
+  });
+
   it('test send to an unconfigured channel is refused with the reason, not attempted', async () => {
     const response = await TEST(request('http://x/api/settings/notifications/test', json({ channel: 'email' })), routeContext());
     expect(response.status).toBe(409);
