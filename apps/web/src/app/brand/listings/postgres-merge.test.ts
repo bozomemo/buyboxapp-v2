@@ -240,6 +240,8 @@ it.skipIf(!url)(
       const products = await brandProductsRepo.queryBrandProducts(db, { offset: 0, limit: 30 });
       expect(products.total).toBe(1);
       const result = await productRow(products.rows[0]!, now + 1000, now + 2000);
+      expect(result.category).toBe('Mama');
+      expect(result.image).toBeUndefined();
       expect(result.lanes.map((l) => l.market)).toEqual(['Hepsiburada', 'Trendyol']);
       expect(result.lanes.map((l) => l.detail?.buyboxPrice)).toEqual(['10500', '12000']);
       expect(result.lanes[1]?.deviation).toBeCloseTo(0.2);

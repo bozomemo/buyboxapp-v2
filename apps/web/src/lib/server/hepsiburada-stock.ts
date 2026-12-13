@@ -5,7 +5,7 @@ import {
   postgresSchema,
   sqliteSchema,
 } from '@buybox/db';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { readCompanyDirectory } from './company-directory';
 import { seriesBySeller } from '@/lib/tracked-product-sellers';
 
@@ -137,32 +137,14 @@ export async function matchedSellerStocks(db: Db, target: Target, link: Link | u
   for (const m of members) if (m.groupId) targets.set(m.groupId, targets.has(m.groupId) ? null : m.sellerRef);
   if (!targets.size) return result;
 
-  const round =
-    db.dialect === 'sqlite' &&
-    target.lastScrapedAt != null &&
-    db.db.get(sql`select 1 from sqlite_master where type='table' and name='local_paired_stock_round'`)
-      ? db.db.get<{ hb: string; ty_at: number | null; hb_at: number | null; stocks: string | null }>(
-          sql`select hb,ty_at,hb_at,stocks from local_paired_stock_round where ty=${target.id} order by started desc limit 1`,
-        )
-      : undefined;
-  let offers: { ref: string; qty: number }[];
-  if (round) {
-    const pack = packs.get(round.hb);
-    if (!pack || round.ty_at !== target.lastScrapedAt || !round.hb_at || !round.stocks) return result;
-    const snapshot: { ref: string; qty: number }[] = JSON.parse(round.stocks);
-    offers = snapshot
-      .filter((o) => Number.isSafeInteger(o.qty) && o.qty >= 0)
-      .map((o) => ({ ref: o.ref, qty: Math.floor((o.qty * pack) / targetPack) }));
-  } else {
-    const latest = await trackedProductsRepo.latestTrackedProductObservationsFor(db, [...packs.keys()]);
-    offers = [...latest].flatMap(([id, rows]) =>
-      rows.flatMap((o) =>
-        o.status === 'ok' && o.sellerRef && o.offeredStock != null && o.offeredStock >= 0
-          ? [{ ref: o.sellerRef, qty: Math.floor((o.offeredStock * packs.get(id)!) / targetPack) }]
-          : [],
-      ),
-    );
-  }
+  const latest = await trackedProductsRepo.latestTrackedProductObservationsFor(db, [...packs.keys()]);
+  const offers = [...latest].flatMap(([id, rows]) =>
+    rows.flatMap((o) =>
+      o.status === 'ok' && o.sellerRef && o.offeredStock != null && o.offeredStock >= 0
+        ? [{ ref: o.sellerRef, qty: Math.floor((o.offeredStock * packs.get(id)!) / targetPack) }]
+        : [],
+    ),
+  );
   const hb = await competitorSellersRepo.sellersByRefs(db, 'hepsiburada', [
     ...new Set(offers.map((o) => o.ref)),
   ]);

@@ -60,7 +60,7 @@ jobs:
           $version = $env:INPUT_VERSION
           if ($env:GITHUB_REF_TYPE -eq 'tag') { $version = $env:GITHUB_REF_NAME -replace '^v', '' }
           if (!$version) { $version = (Get-Content package.json -Raw | ConvertFrom-Json).version }
-          if ($version -notmatch '^\d+\.\d+\.\d+) { throw 'Invalid version' }
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version' }
           $env:BUYBOX_BUILD_ROOT = Join-Path $env:RUNNER_TEMP 'BuyBoxBuild'
           powershell -NoProfile -ExecutionPolicy Bypass -File installer\build-package.ps1 -Version $version -Ref $env:GITHUB_SHA
           if ($LASTEXITCODE) { throw 'Installer build failed' }
