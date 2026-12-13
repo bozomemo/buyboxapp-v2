@@ -16,6 +16,12 @@ Geliştirme ortamı üretimden farklı olabilir. Teslim edilecek her davranış 
 | Marka paneli | Dönem analizi PostgreSQL’in tutarlı okuma ve geçmiş sorgularını kullanır. PostgreSQL’de yalnız marka modülünde açılır. Diğer kurulumlarda mevcut ana panel ve satış kontrolleri korunur. Ürün grafiği ve PSF toleransı ortak veri erişimini kullanır. |
 | Gizlilik | Veritabanı kopyası, kimlik bilgisi, deneme lisansı, tek kullanımlık test ekranı, sabit alıcı ve yerel ağ geçitleri kaynak ve paket dışında kalır. Testlerin üretim servislerine erişimi olmamalıdır. |
 
+## Windows dizinleri
+
+Belge 14’teki kurulumda uygulama `C:\Program Files\BuyBox`, hizmetin çalışma dizini `C:\ProgramData\BuyBox` altındadır. Windows paket doğrulamasında iki dizini aynı sürücüde tutun. 0.2.15’in GitHub Windows testinde paket D sürücüsünde ve çalışma dizini C sürücüsündeyken Next.js yanlış birleştirilmiş bir yolda `.next/routes-manifest.json` aradı. Sağlık isteği HTTP 500 döndü. PostgreSQL sunucusunun veya veritabanı dosyalarının konumu bu kısıta dahil değildir.
+
+Farklı sürücü yerleşimi bu sürümde doğrulanmadı. Desteği genişletmeden önce paketli uygulamanın başlangıç dizini ile veri dizinini ayrı ayrı sınayın. Hem aynı sürücüde hem ayrı sürücülerde sağlık yanıtı, gömülü işçi, göreli SQLite konumu ve ayarların veri dizininde kalması doğrulanmalıdır.
+
 ## Her değişiklikte
 
 1. Etkilenen modülü, izinleri, işlerin nasıl çalıştırıldığını ve desteklenen veri motorlarını belirle. Docker bağlamalarını temiz kaynakla karşılaştır. Derlenmiş `dist` düzenlemesini veya geçici UI yamasını doğrudan taşımak yerine kaynak kodu ve testini yaz.

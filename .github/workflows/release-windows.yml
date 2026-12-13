@@ -74,7 +74,11 @@ jobs:
           if ($env:GITHUB_REF_TYPE -eq 'tag') { $version = $env:GITHUB_REF_NAME -replace '^v', '' }
           if (!$version) { $version = (Get-Content package.json -Raw | ConvertFrom-Json).version }
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version' }
-          $env:BUYBOX_BUILD_ROOT = Join-Path $env:RUNNER_TEMP 'BuyBoxBuild'
+          # The installed app and its working directory are on the system drive (doc 14).
+          # Hosted runners put RUNNER_TEMP on D: but the smoke process starts in TEMP on C:.
+          $env:BUYBOX_BUILD_ROOT = Join-Path ([IO.Path]::GetPathRoot($env:TEMP)) 'BuyBoxBuild'
+          if (Test-Path $env:BUYBOX_BUILD_ROOT) { throw 'Expected an empty hosted build machine' }
+          "BUYBOX_BUILD_ROOT=$env:BUYBOX_BUILD_ROOT" >> $env:GITHUB_ENV
           powershell -NoProfile -ExecutionPolicy Bypass -File installer\build-package.ps1 -Version $version -Ref $env:GITHUB_SHA
           if ($LASTEXITCODE) { throw 'Installer build failed' }
 
@@ -82,6 +86,6 @@ jobs:
         with:
           name: buybox-installer
           path: |
-            ${{ runner.temp }}/BuyBoxBuild/out/*/BuyBoxSetup-*.exe
-            ${{ runner.temp }}/BuyBoxBuild/out/*/BuyBoxSetup-*.exe.sha256
+            ${{ env.BUYBOX_BUILD_ROOT }}/out/*/BuyBoxSetup-*.exe
+            ${{ env.BUYBOX_BUILD_ROOT }}/out/*/BuyBoxSetup-*.exe.sha256
           if-no-files-found: error
