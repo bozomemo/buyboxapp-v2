@@ -20,6 +20,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Adapter tests launch the lockfile's Chromium before the installer stages its own copy.
+      - name: Install Playwright test browser
+        shell: pwsh
+        run: |
+          $pwVersion = (Get-Content package-lock.json -Raw | ConvertFrom-Json -AsHashtable).packages['node_modules/playwright'].version
+          if (!$pwVersion) { throw 'Missing Playwright version' }
+          npx --yes "playwright@$pwVersion" install --only-shell chromium
+          if ($LASTEXITCODE) { throw 'Chromium test browser install failed' }
+
       # release.ps1 installs the pinned Node runtime and dependencies from the lockfile.
       # Use the Windows runner's PostgreSQL binaries instead of a Linux Docker service.
       - name: Start a disposable PostgreSQL cluster
@@ -37,6 +46,10 @@ jobs:
           if ($LASTEXITCODE) { throw 'initdb failed' }
           & "$bin\pg_ctl.exe" -D $data -l "$env:RUNNER_TEMP\pg.log" -o '-h 127.0.0.1 -p 55432' -w start
           if ($LASTEXITCODE) { throw 'PostgreSQL did not start' }
+          $env:PGPASSWORD = $pw
+          & "$bin\createdb.exe" -h 127.0.0.1 -p 55432 -U postgres brand_grid_qa
+          if ($LASTEXITCODE) { throw 'Integration database creation failed' }
+          "BRAND_DISPOSABLE_PG=postgres://postgres:$pw@127.0.0.1:55432/brand_grid_qa" >> $env:GITHUB_ENV
           "POSTGRES_ADMIN_URL=postgres://postgres:$pw@127.0.0.1:55432/postgres" >> $env:GITHUB_ENV
 
       - name: Install Inno Setup

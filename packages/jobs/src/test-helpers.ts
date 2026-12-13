@@ -5,9 +5,6 @@
  * Phase 3 DoD; these tests are about job-orchestration logic, not repository portability.
  */
 import { generateKeyPairSync } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 import type { IMarketplaceAdapter, MarketplaceCapabilities } from '@buybox/adapters';
 import {
   configRepo,
@@ -66,9 +63,10 @@ export interface TestDb {
  * once here — the single place, rather than every test file repeating the same setup write.
  */
 export async function createSqliteTestDb(): Promise<TestDb> {
-  const dir = mkdtempSync(path.join(tmpdir(), 'buybox-jobs-test-'));
-  const file = path.join(dir, 'test.db');
-  const appDb = createDb(`file:${file}`, 'sqlite');
+  // Job orchestration uses a single connection per test. Keep the real schema, foreign keys
+  // and transactions without forcing a disk flush for every seeded offer on Windows CI.
+  // File-backed SQLite and database lifecycle checks live in packages/db and the installer.
+  const appDb = createDb(':memory:', 'sqlite');
   await runMigrations(appDb);
   await configRepo.setAppSetting(
     appDb,
@@ -79,7 +77,6 @@ export async function createSqliteTestDb(): Promise<TestDb> {
     appDb,
     cleanup: () => {
       appDb.close();
-      rmSync(dir, { recursive: true, force: true });
     },
   };
 }
