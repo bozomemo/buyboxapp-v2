@@ -78,7 +78,7 @@ const CONTROL =
  * `icon` puts a decorative glyph inside the control's leading edge — a search box's magnifier —
  * without changing what the input is to a screen reader.
  */
-export function TextInput({ icon, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { icon?: LucideIcon }) {
+export function TextInput({ icon, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { icon?: LucideIcon; ref?: React.Ref<HTMLInputElement> }) {
   if (!icon) return <input {...props} className={`${CONTROL} ${props.className ?? ''}`} />;
   // The wrapper is what the layout sizes, so a width class (`w-full`, `w-56`) belongs on it; on
   // the input alone `w-full` resolves against a shrink-to-fit span and collapses.

@@ -1,4 +1,5 @@
 'use client';
+import { NativeTable } from '@/components/native-table/native-table';
 
 import { useEffect, useRef, useState } from 'react';
 import { Button, Field, Select, StatusBanner, StepFooter, StepStopNotice, TextInput } from '@/components/ui';
@@ -176,7 +177,7 @@ export function Step6ProductSource({ onDone, onBack }: { onDone: () => void; onB
           </Button>
           {preview?.ok && preview.rows && (
             <div className="max-h-64 overflow-auto text-xs">
-              <table className="w-full border-collapse">
+              <NativeTable gridId="step6-product-source-table-1" className="w-full border-collapse">
                 <thead>
                   <tr className="text-left">
                     <th className="border-b p-1">Stok Kodu</th>
@@ -195,7 +196,7 @@ export function Step6ProductSource({ onDone, onBack }: { onDone: () => void; onB
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </NativeTable>
             </div>
           )}
           {preview && !preview.ok && (

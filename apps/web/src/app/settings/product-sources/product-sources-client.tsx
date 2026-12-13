@@ -1,4 +1,5 @@
 'use client';
+import { NativeTable } from '@/components/native-table/native-table';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, ErrorState, Field, LoadingState, Section, Select, StatusBanner, TextInput } from '@/components/ui';
@@ -166,7 +167,7 @@ export function ProductSourcesClient() {
               </Button>
               {preview?.ok && preview.rows && (
                 <div className="max-h-64 overflow-auto text-xs">
-                  <table className="w-full border-collapse">
+                  <NativeTable gridId="product-sources-client-table-1" className="w-full border-collapse">
                     <thead>
                       <tr className="text-left">
                         <th className="border-b p-1">Stok Kodu</th>
@@ -185,7 +186,7 @@ export function ProductSourcesClient() {
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </NativeTable>
                 </div>
               )}
               {preview && !preview.ok && (

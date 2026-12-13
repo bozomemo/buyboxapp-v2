@@ -1,4 +1,5 @@
 'use client';
+import { NativeTable } from '@/components/native-table/native-table';
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
@@ -806,7 +807,7 @@ export function AlertsClient() {
                   {/* Bounded: one alert can name dozens of sellers, and the card must not push
                       the alerts under it off the screen. */}
                   <div className="mt-1 max-h-56 overflow-auto">
-                    <table className="w-full text-xs">
+                    <NativeTable gridId="alerts-client-table-1" className="w-full text-xs">
                       {/* Not STICKY_HEAD: that class paints `--color-bg` behind the header, which
                           would show as a mismatched patch on this card's warning background. */}
                       <thead className="text-left text-(--color-muted)">
@@ -849,7 +850,7 @@ export function AlertsClient() {
                           </tr>
                         ))}
                       </tbody>
-                    </table>
+                    </NativeTable>
                   </div>
                   {a.departedSellers > 0 && (
                     <p className="mt-1 text-xs text-(--color-muted)">

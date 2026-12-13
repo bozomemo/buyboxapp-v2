@@ -16,13 +16,18 @@
  * slice it managed to fetch.
  */
 import { NextResponse } from 'next/server';
+import { and, or, like, eq, gte, inArray, isNotNull, lte, sql } from 'drizzle-orm';
 import { resolveSellerPolicy, type SellerPolicyRule } from '@buybox/core';
 import { toSellerPolicyRules } from '@/lib/server/seller-policy-rules';
 import {
+  newId,
   brandReportsRepo,
+  trackedProductsRepo,
   competitorSellersRepo,
   sellerIdentitiesRepo,
   sellerPoliciesRepo,
+  postgresSchema,
+  sqliteSchema,
   watchedBrandsRepo,
 } from '@buybox/db';
 import { getAppDb } from '@/lib/server/db';
@@ -30,6 +35,7 @@ import { withPermission } from '@/lib/server/auth/guard';
 
 const DEFAULT_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
+import { companyKeys } from '@/lib/server/company-keys';
 async function getHandler(request: Request) {
   const params = new URL(request.url).searchParams;
   const appDb = getAppDb();
@@ -37,6 +43,8 @@ async function getHandler(request: Request) {
 
   const untilMs = params.get('untilMs') ? Number(params.get('untilMs')) : nowMs;
   const sinceMs = params.get('sinceMs') ? Number(params.get('sinceMs')) : untilMs - DEFAULT_WINDOW_MS;
+  if (!Number.isSafeInteger(sinceMs) || !Number.isSafeInteger(untilMs) || sinceMs > untilMs)
+    return NextResponse.json({ error: 'Geçersiz dönem.' }, { status: 400 });
   const marketplaceCode = params.get('marketplaceCode') ?? undefined;
   const watchedBrandId = params.get('watchedBrandId') ?? undefined;
   const groupId = params.get('groupId') ?? undefined;
@@ -60,7 +68,96 @@ async function getHandler(request: Request) {
         ? brands.filter((b) => b.groupId === groupId).map((b) => b.id)
         : undefined;
 
-  const window = { sinceMs, untilMs, marketplaceCode, watchedBrandIds };
+  const window = { sinceMs, untilMs, marketplaceCode, watchedBrandIds, linkedBrandAt: untilMs };
+
+  const deviationBySeller = new Map<string, number>();
+  if (appDb.dialect === 'postgres') {
+    const {
+      trackedProductObservations: o,
+      trackedProducts: p,
+      brandProductCards: c,
+      brandProducts: b,
+    } = postgresSchema;
+    const cardPsf = sql`${b.referencePrice}::numeric * ${c.unitMultiplier}`;
+    const productDeviations = appDb.db
+      .select({
+        marketplace: p.marketplaceCode,
+        seller: o.sellerRef,
+        deviation: sql<number>`(avg(${o.price}::numeric) / (${cardPsf}) - 1) * 100`.as('product_deviation'),
+      })
+      .from(o)
+      .innerJoin(p, eq(p.id, o.trackedProductId))
+      .innerJoin(c, eq(c.trackedProductId, p.id))
+      .innerJoin(b, eq(b.id, c.brandProductId))
+      .where(
+        and(
+          gte(o.observedAt, sinceMs),
+          lte(o.observedAt, untilMs),
+          eq(o.status, 'ok'),
+          isNotNull(o.sellerRef),
+          sql`${o.price} > 0 and (${cardPsf}) > 0`,
+          marketplaceCode === undefined ? undefined : eq(p.marketplaceCode, marketplaceCode),
+          watchedBrandIds === undefined
+            ? undefined
+            : trackedProductsRepo.reportBrandWhere(p, watchedBrandIds, untilMs),
+        ),
+      )
+      .groupBy(p.marketplaceCode, o.sellerRef, p.id, b.referencePrice, c.unitMultiplier)
+      .as('products');
+    const deviations = await appDb.db
+      .select({
+        marketplace: productDeviations.marketplace,
+        seller: productDeviations.seller,
+        average: sql<number>`avg(${productDeviations.deviation})::float8`,
+      })
+      .from(productDeviations)
+      .groupBy(productDeviations.marketplace, productDeviations.seller);
+    for (const row of deviations)
+      if (row.seller) deviationBySeller.set(row.marketplace + '::' + row.seller, Number(row.average));
+  } else if (appDb.dialect === 'sqlite') {
+    const {
+      trackedProductObservations: o,
+      trackedProducts: p,
+      brandProductCards: c,
+      brandProducts: b,
+    } = sqliteSchema;
+    const cardPsf = sql`cast(substr(${b.referencePrice}, 2) as real) * ${c.unitMultiplier}`;
+    const productDeviations = appDb.db
+      .select({
+        marketplace: p.marketplaceCode,
+        seller: o.sellerRef,
+        deviation: sql<number>`(avg(cast(substr(${o.price}, 2) as real)) / (${cardPsf}) - 1) * 100`.as(
+          'product_deviation',
+        ),
+      })
+      .from(o)
+      .innerJoin(p, eq(p.id, o.trackedProductId))
+      .innerJoin(c, eq(c.trackedProductId, p.id))
+      .innerJoin(b, eq(b.id, c.brandProductId))
+      .where(
+        and(
+          gte(o.observedAt, sinceMs),
+          lte(o.observedAt, untilMs),
+          eq(o.status, 'ok'),
+          isNotNull(o.sellerRef),
+          sql`substr(${o.price}, 1, 1) = '1' and substr(${b.referencePrice}, 1, 1) = '1' and (${cardPsf}) > 0`,
+          marketplaceCode === undefined ? undefined : eq(p.marketplaceCode, marketplaceCode),
+          watchedBrandIds === undefined ? undefined : inArray(p.watchedBrandId, watchedBrandIds),
+        ),
+      )
+      .groupBy(p.marketplaceCode, o.sellerRef, p.id)
+      .as('products');
+    const deviations = await appDb.db
+      .select({
+        marketplace: productDeviations.marketplace,
+        seller: productDeviations.seller,
+        average: sql<number>`avg(${productDeviations.deviation})`,
+      })
+      .from(productDeviations)
+      .groupBy(productDeviations.marketplace, productDeviations.seller);
+    for (const row of deviations)
+      if (row.seller) deviationBySeller.set(row.marketplace + '::' + row.seller, Number(row.average));
+  }
 
   /**
    * The policy verdict is only asked when the report is scoped to **one brand**, because a
@@ -75,7 +172,7 @@ async function getHandler(request: Request) {
     await Promise.all([
       brandReportsRepo.brandSellerAggregatesInRange(appDb, window),
       brandReportsRepo.countUnidentifiedTrackedObservations(appDb, window),
-      competitorSellersRepo.listCompetitorSellers(appDb, marketplaceCode ? { marketplaceCode } : {}),
+      competitorSellersRepo.listCompetitorSellers(appDb, {}),
       competitorSellersRepo.listSellerGroups(appDb),
       scopedBrand
         ? sellerPoliciesRepo.listSellerPolicies(appDb, {
@@ -108,10 +205,47 @@ async function getHandler(request: Request) {
   const known = new Map(knownSellers.map((s) => [`${s.marketplaceCode}::${s.sellerRef}`, s]));
   const sellerGroupsById = new Map(sellerGroups.map((g) => [g.id, g]));
 
+  const profiles = new Map<string, { logo: string | null; mersis: string | null }>();
+  if (appDb.dialect === 'postgres') {
+    const t = postgresSchema.appSettings;
+    const saved = await appDb.db
+      .select({ key: t.key, value: t.value })
+      .from(t)
+      .where(like(t.key, 'brand.storefront.%'));
+    for (const row of saved) {
+      try {
+        const v = JSON.parse(row.value);
+        const url = typeof v?.logo === 'string' && URL.canParse(v.logo) ? new URL(v.logo) : null;
+        const logo =
+          url?.protocol === 'https:' && /\.(?:dsmcdn\.com|hepsiburada\.net)$/.test(url.hostname)
+            ? url.href
+            : null;
+        profiles.set(row.key.slice('brand.storefront.'.length), {
+          logo,
+          mersis: typeof v?.mersis === 'string' && /^\d{16}$/.test(v.mersis) ? v.mersis : null,
+        });
+      } catch {
+        continue;
+      }
+    }
+  }
+  const automatic = companyKeys(
+    knownSellers.map((s) => {
+      const key = s.marketplaceCode + '::' + s.sellerRef;
+      const identity = identityBySeller.get(key);
+      return {
+        key,
+        officialName: identity?.officialName,
+        storedTax: s.taxNumber,
+        resolvedTax: identity?.taxNumber,
+      };
+    }),
+  );
   const sellers = aggregates.map((a) => {
     const identity = known.get(`${a.marketplaceCode}::${a.sellerRef}`);
     const group = identity?.groupId ? sellerGroupsById.get(identity.groupId) : undefined;
-    const policy = scopedBrand
+    // An inferred card contributes to counts, never to another marketplace's policy.
+    const policy = scopedBrand && scopedBrand.marketplaceCode === a.marketplaceCode
       ? resolveSellerPolicy(
           rules,
           {
@@ -129,6 +263,15 @@ async function getHandler(request: Request) {
       // window — an archive written before the seller was first registered would otherwise show
       // ids with no names at all.
       sellerName: identity?.sellerName ?? a.observedName,
+      logo: profiles.get(a.marketplaceCode + '::' + a.sellerRef)?.logo ?? null,
+      mersis: profiles.get(a.marketplaceCode + '::' + a.sellerRef)?.mersis ?? null,
+      autoKey: automatic.get(a.marketplaceCode + '::' + a.sellerRef) ?? null,
+      vkn: (() => {
+        const resolved = identityBySeller.get(a.marketplaceCode + '::' + a.sellerRef)?.taxNumber;
+        if (identity?.taxNumber && resolved && identity.taxNumber !== resolved) return null;
+        const value = identity?.taxNumber ?? resolved;
+        return value && /^\d{10}$/.test(value) ? value : null;
+      })(),
       groupId: identity?.groupId ?? null,
       groupName: group?.displayName ?? null,
       operatorNote: identity?.operatorNote ?? null,
@@ -158,7 +301,7 @@ async function getHandler(request: Request) {
             buyboxShare.totalBuyboxLooks
           : 0,
       cheapestRate: a.observationCount > 0 ? a.cheapestCount / a.observationCount : 0,
-      avgDeviationPct: a.avgDeviationPct,
+      avgDeviationPct: deviationBySeller.get(`${a.marketplaceCode}::${a.sellerRef}`) ?? null,
       /** `null` when the report is not scoped to one brand — see `scopedBrand` above. */
       verdict: policy?.verdict ?? null,
       minPrice: a.minPrice?.toString() ?? null,
@@ -208,3 +351,146 @@ async function getHandler(request: Request) {
 }
 
 export const GET = withPermission('view', getHandler);
+
+export const POST = withPermission('catalogue.manage', async (request: Request, _context, auth) => {
+  const body = await request.json().catch(() => null);
+  if (body?.action === 'importProfile') {
+    const fail = () =>
+      NextResponse.json(
+        { error: 'Açılmış Satıcı Bilgileri bölümünü içeren, bu mağazaya ait HTML dosyasını seçin.' },
+        { status: 400 },
+      );
+    if (
+      typeof body.ref !== 'string' ||
+      typeof body.name !== 'string' ||
+      !/^\d{10}$/.test(body.taxNumber) ||
+      typeof body.officialName !== 'string' ||
+      !body.officialName.trim() ||
+      body.officialName.length > 400
+    )
+      return fail();
+    const src = URL.canParse(body.source) ? new URL(body.source) : null;
+    const logo = URL.canParse(body.logo) ? new URL(body.logo) : null;
+    if (
+      !src ||
+      src.origin !== 'https://www.hepsiburada.com' ||
+      !/^\/magaza\/[\w%-]+\/?$/i.test(src.pathname) ||
+      !logo ||
+      logo.origin !== 'https://images.hepsiburada.net' ||
+      !logo.pathname.toLowerCase().includes('/' + body.ref.toLowerCase() + '-')
+    )
+      return fail();
+    const db = getAppDb(),
+      seller = await competitorSellersRepo.getCompetitorSeller(db, 'hepsiburada', body.ref);
+    if (!seller || seller.sellerName.toLocaleLowerCase('tr') !== body.name.trim().toLocaleLowerCase('tr'))
+      return fail();
+    src.search = '?tab=profile';
+    await sellerIdentitiesRepo.upsertSellerIdentity(db, {
+      id: newId(),
+      competitorSellerId: seller.id,
+      officialName: body.officialName,
+      taxNumber: body.taxNumber,
+      taxOffice: null,
+      registeredEmailAddress: null,
+      address: typeof body.address === 'string' ? body.address.slice(0, 800) : null,
+      cityName: null,
+      countryName: null,
+      listings: [],
+      sourceUrl: src.href,
+      parserVersion: 'local-hb-file-v1',
+      resolvedAt: Date.now(),
+    });
+    if (db.dialect === 'postgres') {
+      const t = postgresSchema.appSettings;
+      const entry = {
+        key: 'brand.storefront.hepsiburada::' + seller.sellerRef,
+        value: JSON.stringify({
+          logo: logo.href,
+          mersis: typeof body.mersis === 'string' && /^\d{16}$/.test(body.mersis) ? body.mersis : null,
+        }),
+        updatedBy: auth.actor,
+        updatedAt: Date.now(),
+      };
+      await db.db.insert(t).values(entry).onConflictDoUpdate({ target: t.key, set: entry });
+    }
+    return NextResponse.json({ ok: true });
+  }
+  if (
+    typeof body?.ty !== 'string' ||
+    typeof body.hb !== 'string' ||
+    !['link', 'unlink'].includes(body.action)
+  )
+    return NextResponse.json({ error: 'İki pazaryerinden birer mağaza seçin.' }, { status: 400 });
+  const db = getAppDb();
+  if (db.dialect !== 'postgres')
+    return NextResponse.json({ error: 'Manuel eşleşme PostgreSQL gerektirir.' }, { status: 409 });
+  return db.db.transaction(
+    async (tx) => {
+      const sellers = postgresSchema.competitorSellers;
+      // Acquire both rows in stable order. Concurrent matches must not overwrite each other.
+      const accounts = await tx
+        .select()
+        .from(sellers)
+        .where(
+          or(
+            and(eq(sellers.marketplaceCode, 'trendyol'), eq(sellers.sellerRef, body.ty)),
+            and(eq(sellers.marketplaceCode, 'hepsiburada'), eq(sellers.sellerRef, body.hb)),
+          ),
+        )
+        .orderBy(sellers.id)
+        .for('update');
+      const ty = accounts.find((row) => row.marketplaceCode === 'trendyol'),
+        hb = accounts.find((row) => row.marketplaceCode === 'hepsiburada');
+      if (!ty || !hb) return NextResponse.json({ error: 'Satıcı bulunamadı.' }, { status: 404 });
+      const now = Date.now();
+      const audit = (id: string, oldValue: string | null, newValue: string | null) =>
+        tx
+          .insert(postgresSchema.settingsAudit)
+          .values({
+            id: newId(),
+            entity: 'competitor_sellers',
+            entityId: id,
+            field: 'group',
+            oldValue,
+            newValue,
+            changedBy: auth.actor,
+            changedAt: now,
+          });
+      let firm = ty.groupId ?? hb.groupId;
+      if (body.action === 'unlink') {
+        if (!ty.groupId || ty.groupId !== hb.groupId) return NextResponse.json({ ok: true });
+        const members = await tx
+          .select({ id: sellers.id })
+          .from(sellers)
+          .where(eq(sellers.groupId, ty.groupId));
+        if (members.length > 2)
+          return NextResponse.json(
+            { error: 'Firmada başka hesaplar var. Ayrılacak hesabı satıcı detayından seçin.' },
+            { status: 409 },
+          );
+        firm = null;
+      } else {
+        if (ty.groupId && hb.groupId && ty.groupId !== hb.groupId)
+          return NextResponse.json(
+            { error: 'Hesaplar farklı firmalara bağlı. Önce satıcı detayından firma kaydını kontrol edin.' },
+            { status: 409 },
+          );
+        if (!firm) {
+          firm = newId();
+          const displayName = ty.sellerName || hb.sellerName || ty.sellerRef;
+          await tx
+            .insert(postgresSchema.competitorSellerGroups)
+            .values({ id: firm, displayName, createdAt: now, updatedAt: now });
+          await audit(firm, null, displayName);
+        }
+      }
+      for (const seller of [ty, hb])
+        if (seller.groupId !== firm) {
+          await tx.update(sellers).set({ groupId: firm }).where(eq(sellers.id, seller.id));
+          await audit(seller.id, seller.groupId, firm);
+        }
+      return NextResponse.json({ ok: true, groupId: firm });
+    },
+    { isolationLevel: 'serializable' },
+  );
+});

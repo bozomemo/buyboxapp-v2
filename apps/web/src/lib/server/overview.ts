@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { resolveSellerPolicy } from '@buybox/core';
-import { brandProductsRepo, type sellerPoliciesRepo } from '@buybox/db';
+import { trackedProductsRepo, type sellerPoliciesRepo } from '@buybox/db';
 import {
   isJobEnabled,
   isSystemPaused,
@@ -9,20 +9,12 @@ import {
 } from '@buybox/jobs';
 import { bounds, type DateRange } from '@/components/brand-date/dates';
 import { getAppDb } from './db';
-import { companyKeys } from './company-keys';
+import { accountQuery, companyDirectory, type StoreAccount } from './company-directory';
 import { toSellerPolicyRules } from './seller-policy-rules';
 import { readAuditThresholds } from './audit-thresholds';
 import { bandStaleness } from './band-staleness';
 
 export type Scope = { brand?: string; market?: string };
-type Account = {
-  key: string;
-  name: string;
-  groupId: string | null;
-  officialName: string | null;
-  storedTax: string | null;
-  resolvedTax: string | null;
-};
 type Product = {
   id: string;
   name: string;
@@ -103,24 +95,28 @@ export async function readOverview(range: DateRange, scope: Scope = {}) {
         (SELECT 1 FROM tracked_products p WHERE p.marketplace_code=marketplaces.code) ORDER BY code DESC`);
       const labels = await query<{ name: string }>(sql`
       SELECT DISTINCT label name FROM watched_brands WHERE is_own_brand ORDER BY name`);
+      // Resolve a missing label from the stock product's explicitly branded cards.
+      // Do this before filtering by marketplace. Never borrow another marketplace's
+      // watched-brand ID or policies, or guess between distinct brands.
+      const cardScope = sql`
+      FROM tracked_products p
+      LEFT JOIN watched_brands w ON w.id=p.watched_brand_id
+      LEFT JOIN brand_product_cards c ON c.tracked_product_id=p.id
+      LEFT JOIN (${trackedProductsRepo.linkedProductBrands(end)}) inferred ON p.watched_brand_id IS NULL AND inferred.brand_product_id=c.brand_product_id`;
       const where = sql`(w.is_own_brand OR p.watched_brand_id IS NULL)
       AND p.added_at <= ${end}
       ${scope.market ? sql`AND p.marketplace_code=${scope.market}` : sql.empty()}
-      ${scope.brand ? sql`AND w.label=${scope.brand}` : sql.empty()}`;
+      ${scope.brand ? sql`AND coalesce(w.label,inferred.label)=${scope.brand}` : sql.empty()}`;
       const products = await query<Product>(sql`
       SELECT p.id, coalesce(nullif(p.label,''),p.product_ref) name, p.marketplace_code market,
-        coalesce(w.label, 'Markasız') brand, w.id "brandId", w.group_id "groupId",
+        coalesce(w.label, inferred.label, 'Markasız') brand, w.id "brandId", w.group_id "groupId",
         p.is_active tracking, p.added_at::float8 added, p.last_scraped_at::float8 scanned,
         (b.reference_price * c.unit_multiplier)::text psf, a.value tolerance
-      FROM tracked_products p LEFT JOIN watched_brands w ON w.id=p.watched_brand_id
-      LEFT JOIN brand_product_cards c ON c.tracked_product_id=p.id
+      ${cardScope}
       LEFT JOIN brand_products b ON b.id=c.brand_product_id
       LEFT JOIN app_settings a ON a.key='brandAudit.productTolerance.' || b.id
       WHERE ${where} ORDER BY p.label,p.id`);
-      const accounts = await query<Account>(sql`
-      SELECT s.marketplace_code||'::'||s.seller_ref key, s.seller_name name,
-        s.group_id "groupId", s.tax_number "storedTax", i.official_name "officialName", i.tax_number "resolvedTax"
-      FROM competitor_sellers s LEFT JOIN competitor_seller_identities i ON i.competitor_seller_id=s.id`);
+      const accounts = await query<StoreAccount>(accountQuery);
       const policy = toSellerPolicyRules(
         await query<sellerPoliciesRepo.SellerPolicyRow & Record<string, unknown>>(sql`
       SELECT id, watched_brand_group_id "watchedBrandGroupId", watched_brand_id "watchedBrandId",
@@ -128,13 +124,13 @@ export async function readOverview(range: DateRange, scope: Scope = {}) {
         status,note,created_at "createdAt",updated_at "updatedAt" FROM seller_policies`),
       );
       const byKey = new Map(accounts.map((a) => [a.key, a]));
-      const automatic = companyKeys(accounts);
+      const directory = companyDirectory(accounts);
       const firmOf = (key: string) => {
-        const group = byKey.get(key)?.groupId;
-        return group ? 'group:' + group : (automatic.get(key) ?? key);
+        const account = byKey.get(key);
+        return account ? (directory.company(account.marketplaceCode, account.sellerRef) ?? key) : key;
       };
       const byId = new Map(products.map((p) => [p.id, p]));
-      const scoped = sql`SELECT p.id FROM tracked_products p LEFT JOIN watched_brands w ON w.id=p.watched_brand_id WHERE ${where}`;
+      const scoped = sql`SELECT p.id ${cardScope} WHERE ${where}`;
 
       // A successful observation replaces the whole offer set. Carry the last known set
       // forward until the next change, including an explicit noOffers observation.
@@ -193,8 +189,8 @@ export async function readOverview(range: DateRange, scope: Scope = {}) {
           const card = byId.get(row.product)!;
           if (!card.psf || BigInt(card.psf) <= 0n) return [];
           const pct = (Number(BigInt(card.psf) - BigInt(row.price)) * 100) / Number(card.psf);
-          const threshold =
-            brandProductsRepo.productTolerance(card.tolerance) ?? rules.thresholds.referenceBelowPct;
+          const override = Number(card.tolerance?.trim() || NaN);
+          const threshold = override >= 0 && override <= 100 ? override : rules.thresholds.referenceBelowPct;
           return pct > threshold ? [{ ...row, store: seller(card.market, row.ref), pct, threshold }] : [];
         })
         .sort((a, b) => b.pct - a.pct || b.at - a.at);

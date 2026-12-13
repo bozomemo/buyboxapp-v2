@@ -1,4 +1,5 @@
 'use client';
+import { NativeTable } from '@/components/native-table/native-table';
 
 import { useEffect, useState } from 'react';
 import { Pagination, STICKY_HEAD, TableFrame, usePagedRows } from '@/components/table';
@@ -298,7 +299,7 @@ export function CompetitorsClient() {
             </Button>
           </div>
           <TableFrame maxHeight="50vh">
-            <table className="w-full text-xs">
+            <NativeTable gridId="competitors-client-table-1" className="w-full text-xs" pagination={pagedTimeline}>
               <thead className={`${STICKY_HEAD} text-left uppercase text-(--color-muted)`}>
                 <tr>
                   <th className="px-2 py-1">Zaman</th>
@@ -307,7 +308,7 @@ export function CompetitorsClient() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-(--color-border)">
-                {pagedTimeline.rows.map((h, i) => (
+                {pagedTimeline.allRows.map((h, i) => (
                   <tr key={i}>
                     <td className="px-2 py-1">{formatDateTime(h.observedAt)}</td>
                     <td className="px-2 py-1">{formatMoney(h.buyboxPrice ? BigInt(h.buyboxPrice) : null)}</td>
@@ -315,7 +316,7 @@ export function CompetitorsClient() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </NativeTable>
           </TableFrame>
           <div className="mt-2">
             <Pagination state={pagedTimeline} label="gözlem" />
@@ -354,7 +355,7 @@ export function CompetitorsClient() {
           </Button>
         </div>
         <TableFrame maxHeight="50vh">
-          <table className="w-full text-xs">
+          <NativeTable gridId="competitors-client-table-2" className="w-full text-xs" pagination={pagedPresence}>
             <thead className={`${STICKY_HEAD} text-left uppercase text-(--color-muted)`}>
               <tr>
                 <th className="px-2 py-1">Ürün</th>
@@ -365,7 +366,7 @@ export function CompetitorsClient() {
               </tr>
             </thead>
             <tbody className="divide-y divide-(--color-border)">
-              {pagedPresence.rows.map((p, i) => (
+              {pagedPresence.allRows.map((p, i) => (
                 <tr key={i}>
                   <td className="px-2 py-1">{p.productName}</td>
                   <td className="px-2 py-1">{p.sellerName}</td>
@@ -386,7 +387,7 @@ export function CompetitorsClient() {
                 </tr>
               )}
             </tbody>
-          </table>
+          </NativeTable>
         </TableFrame>
         <div className="mt-2">
           <Pagination state={pagedPresence} label="satıcı-ürün kaydı" />
@@ -419,7 +420,7 @@ export function CompetitorsClient() {
               tuttuğunu bilmiyoruz.
             </p>
             <TableFrame maxHeight="50vh">
-              <table className="w-full text-xs">
+              <NativeTable gridId="competitors-client-table-3" className="w-full text-xs" pagination={pagedTimeShare}>
                 <thead className={`${STICKY_HEAD} text-left uppercase text-(--color-muted)`}>
                   <tr>
                     <th className="px-2 py-1">Satıcı</th>
@@ -428,7 +429,7 @@ export function CompetitorsClient() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-(--color-border)">
-                  {pagedTimeShare.rows.map((s, i) => (
+                  {pagedTimeShare.allRows.map((s, i) => (
                     <tr key={i}>
                       <td className="px-2 py-1">{s.sellerName}</td>
                       <td className="px-2 py-1">{formatDuration(s.heldMs)}</td>
@@ -436,7 +437,7 @@ export function CompetitorsClient() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </NativeTable>
             </TableFrame>
             <div className="mt-2">
               <Pagination state={pagedTimeShare} label="satıcı" />
@@ -455,7 +456,7 @@ export function CompetitorsClient() {
               <em>süre</em> tuttuğu değil. Süreye göre pay için tek bir ilan seçin.
             </p>
             <TableFrame maxHeight="50vh">
-              <table className="w-full text-xs">
+              <NativeTable gridId="competitors-client-table-4" className="w-full text-xs" pagination={pagedCountShare}>
                 <thead className={`${STICKY_HEAD} text-left uppercase text-(--color-muted)`}>
                   <tr>
                     <th className="px-2 py-1">Satıcı</th>
@@ -464,7 +465,7 @@ export function CompetitorsClient() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-(--color-border)">
-                  {pagedCountShare.rows.map((s, i) => (
+                  {pagedCountShare.allRows.map((s, i) => (
                     <tr key={i}>
                       <td className="px-2 py-1">{s.sellerName}</td>
                       <td className="px-2 py-1">{formatNumber(s.count)}</td>
@@ -472,7 +473,7 @@ export function CompetitorsClient() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </NativeTable>
             </TableFrame>
             <div className="mt-2">
               <Pagination state={pagedCountShare} label="satıcı" />
@@ -531,7 +532,7 @@ export function CompetitorsClient() {
           </Button>
         </div>
         <TableFrame maxHeight="50vh">
-          <table className="w-full text-xs">
+          <NativeTable gridId="competitors-client-table-5" className="w-full text-xs" pagination={pagedCoverage}>
             <thead className={`${STICKY_HEAD} text-left uppercase text-(--color-muted)`}>
               <tr>
                 <th className="px-2 py-1">Tarih</th>
@@ -541,7 +542,7 @@ export function CompetitorsClient() {
               </tr>
             </thead>
             <tbody className="divide-y divide-(--color-border)">
-              {pagedCoverage.rows.map((c) => (
+              {pagedCoverage.allRows.map((c) => (
                 <tr key={c.date}>
                   <td className="px-2 py-1">{c.date}</td>
                   <td className="px-2 py-1">{formatNumber(c.ok)}</td>
@@ -569,7 +570,7 @@ export function CompetitorsClient() {
                 </tr>
               )}
             </tbody>
-          </table>
+          </NativeTable>
         </TableFrame>
         <div className="mt-2">
           <Pagination state={pagedCoverage} label="gün" />

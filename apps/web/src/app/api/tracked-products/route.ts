@@ -118,6 +118,7 @@ async function getHandler(request: Request) {
   const noSellerOnly = params.get('noSellerOnly') === 'true';
 
   const filters = {
+    linkedBrandAt: Date.now(),
     watchedBrandId: optionalString(params, 'watchedBrandId'),
     marketplaceCode: optionalString(params, 'marketplaceCode'),
     text: optionalString(params, 'text'),
@@ -259,6 +260,7 @@ async function getHandler(request: Request) {
           ? {
               id: link.brandProductId,
               name: link.brandProductName,
+              unitPsf: link.referencePrice.toString(),
               unitMultiplier: link.unitMultiplier,
               isPrimary: link.isPrimary,
             }

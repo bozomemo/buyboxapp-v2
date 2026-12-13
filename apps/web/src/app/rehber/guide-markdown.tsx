@@ -1,3 +1,4 @@
+import { NativeTable } from '@/components/native-table/native-table';
 import Link from 'next/link';
 import { Children, isValidElement, type ReactNode } from 'react';
 import Markdown, { type Components } from 'react-markdown';
@@ -56,9 +57,9 @@ export function GuideMarkdown({ body, hiddenIds }: { body: string; hiddenIds: Re
     p: ({ children }) => <p className="my-3 leading-relaxed">{children}</p>,
     ul: ({ children }) => <ul className="my-3 list-disc space-y-1 pl-6">{children}</ul>,
     ol: ({ children }) => <ol className="my-3 list-decimal space-y-1 pl-6">{children}</ol>,
-    table: ({ children }) => (
+    table: ({ children, node }) => (
       <div className="my-4 overflow-x-auto">
-        <table className="w-full border-collapse text-sm">{children}</table>
+        <NativeTable gridId={'guide-'+node?.position?.start.line} className="w-full border-collapse text-sm">{children}</NativeTable>
       </div>
     ),
     th: ({ children }) => (

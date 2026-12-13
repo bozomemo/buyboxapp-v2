@@ -1,5 +1,7 @@
 'use client';
+import { PermissionFieldset } from '@/lib/permissions';
 
+import { NativeTable } from '@/components/native-table/native-table';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Ago, Button, buttonClass, ConfirmButton, TONE_BOX, TONE_TEXT } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
@@ -37,6 +39,8 @@ interface IdentityResponse {
 }
 
 export interface SellerIdentityPanelProps {
+  readonly mersis?:string|null;
+  readonly onProfileSaved?:()=>void;
   readonly marketplaceCode: string;
   readonly sellerRef: string;
   readonly sellerName: string;
@@ -76,6 +80,7 @@ export function SellerIdentityPanel({
   marketplaceCode,
   sellerRef,
   sellerName,
+  mersis,onProfileSaved,
   onClose,
 }: SellerIdentityPanelProps) {
   const [data, setData] = useState<IdentityResponse | null>(null);
@@ -142,6 +147,25 @@ export function SellerIdentityPanel({
     }
   };
 
+  async function importProfile(file:File){
+    setError(null);
+    try {
+      if(file.size>12000000)throw Error('Profil dosyası 12 MB sınırını aşıyor.');
+      const doc=new DOMParser().parseFromString(await file.text(),'text/html');
+      const leaves=Array.from(doc.body.querySelectorAll('*')).filter(e=>!e.childElementCount && !['SCRIPT','STYLE'].includes(e.tagName)).map(e=>e.textContent?.trim()??'').filter(Boolean);
+      const start=leaves.indexOf('Satıcı Bilgileri');
+      const fields=start>=0?leaves.slice(start+1,start+22):[];
+      const value=(key:string)=>{const index=fields.indexOf(key);return index<0?null:fields[index+1]};
+      const logo=doc.querySelector('img[alt="group-circle"]')?.getAttribute('src');
+      const source=doc.querySelector('link[rel="canonical"]')?.getAttribute('href') ?? doc.querySelector('meta[property="og:url"]')?.getAttribute('content');
+      const res=await fetch('/api/brand-reports/sellers',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+        action:'importProfile',ref:sellerRef,name:doc.querySelector('h1')?.textContent?.trim(),source,logo,
+        officialName:value('Ticaret Ünvanı'),taxNumber:value('VKN'),mersis:value('Mersis No'),address:value('Merkez Adresi')
+      })});
+      if(!res.ok)throw Error((await res.json()).error??'Profil kaydedilemedi.');
+      await load();onProfileSaved?.();
+    }catch(e){setError(e instanceof Error?e.message:'Profil okunamadı.');}
+  }
   const forget = async () => {
     setError(null);
     try {
@@ -160,6 +184,10 @@ export function SellerIdentityPanel({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="font-semibold">{sellerName || sellerRef} — satıcı kimliği</h2>
+          {mersis && data?.identity && <div>MERSİS No · {mersis}</div>}
+          {marketplaceCode==='hepsiburada' && <PermissionFieldset permission="catalogue.manage"><label className="text-xs">Açık satıcı profilini HTML’den al
+            <input aria-label="Hepsiburada profil dosyası" type="file" accept=".html,.htm" onChange={e=>{const file=e.target.files?.[0];if(file)void importProfile(file);e.target.value='';}}/>
+          </label></PermissionFieldset>}
           <p className="mt-1 max-w-2xl text-sm text-(--color-muted)">
             Firmanın pazaryerinde bildirdiği tescil bilgileri. Bir ihtar yazacaksanız gereken alanlar
             bunlardır. Bu bilgi satıcının kendi sayfasından okunur; fiyat ve buybox bilgisi buradan alınmaz.
@@ -243,7 +271,7 @@ export function SellerIdentityPanel({
           {identity.listings.length > 0 && (
             <div className="mt-4">
               <h3 className="text-sm font-medium">Bu sayfadaki listelemesi</h3>
-              <table className="mt-1 text-sm">
+              <NativeTable gridId="seller-identity-panel-1">
                 <thead className="text-left text-xs text-(--color-muted)">
                   <tr>
                     <th className="px-2 py-1">Barkod</th>
@@ -265,7 +293,7 @@ export function SellerIdentityPanel({
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </NativeTable>
             </div>
           )}
 

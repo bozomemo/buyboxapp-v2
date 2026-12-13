@@ -18,6 +18,6 @@ Buybox'taki fiyatın, ürün için belirlediğiniz en düşük fiyatın altına 
 **Ayarlar → Bildirimler** ekranında e-posta veya SMS kanalı hazırsa ve alıcı girildiyse evet. Bkz. [Bildirimler](/rehber/settings-notifications).
 
 **Ürünlerimi toplu nasıl eklerim?**
-**Marka Denetimi → Stok** ekranından Excel ile içe aktarın. Bkz. [Marka Stok](/rehber/brand-products).
+**Marka Denetimi → Ürünler** ekranından Excel ile içe aktarın. Bkz. [Ürünler](/rehber/brand-products).
 
 <!-- kaynak: moved from faq.md; see its sources -->

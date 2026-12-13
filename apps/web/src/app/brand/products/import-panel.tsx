@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Stok (marka) → _Excel'den yükle_ (doc 17 §3.5).
+ * Ürünler → _Excel'den yükle_ (doc 17 §3.5).
  *
  * Two steps, and the first writes nothing. The preview says in numbers what the file will do and
  * lists every problem row with its line, its column and what is wrong; only then does a second,
@@ -11,6 +11,7 @@
  * file with a `Hata` column so they can be fixed and re-uploaded on their own.
  */
 
+import { NativeTable } from '@/components/native-table/native-table';
 import { useRef, useState } from 'react';
 import { FileInput } from '@/components/file-input';
 import { Button, buttonClass, Section, StatusBanner } from '@/components/ui';
@@ -267,8 +268,8 @@ export function ImportPanel({ onImported }: { onImported: () => void }) {
               Hatalı satırları indir
             </Button>
           </div>
-          <TableFrame maxHeight="16rem">
-            <table className="w-full text-xs">
+          <TableFrame maxHeight="none">
+            <NativeTable gridId="import-panel-1">
               <thead className={STICKY_HEAD}>
                 <tr className="text-left">
                   <th className="p-2">Satır</th>
@@ -289,7 +290,7 @@ export function ImportPanel({ onImported }: { onImported: () => void }) {
                   )),
                 )}
               </tbody>
-            </table>
+            </NativeTable>
           </TableFrame>
         </div>
       )}

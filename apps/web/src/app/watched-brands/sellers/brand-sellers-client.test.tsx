@@ -1,3 +1,4 @@
+import { recent, bounds } from '@/components/brand-date/dates';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as csvModule from '@/lib/csv';
@@ -57,7 +58,7 @@ describe('BrandSellersClient', () => {
     // The sentence is interrupted mid-run by an inline element (the job's name), so
     // no single node's own text equals it exactly — assert on the rendered text as a whole rather
     // than one element's `textContent`.
-    await screen.findByRole('table');
+    await screen.findByRole('table', { name: 'Marka satıcıları' });
     expect(container.textContent).toContain('Bu dönemde hiç teklif kaydı yok.');
   });
 
@@ -100,6 +101,12 @@ describe('BrandSellersClient', () => {
     render(<BrandSellersClient />);
 
     expect(await screen.findByText('Test Satıcı')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Filtreler' }));
+    const filters = await screen.findByRole('complementary', { name: 'Filtreler' });
+    expect(filters.textContent).toContain('Piyasa sapması');
+    fireEvent.click(screen.getByRole('button', { name: 'Kolonlar' }));
+    const panel = await screen.findByRole('complementary', { name: 'Kolonlar' });
+    expect(within(panel).getAllByRole('checkbox')).toHaveLength(14);
   });
 
   describe('redesign (plan 2026-11-03 phase 2, Task 5)', () => {
@@ -115,7 +122,9 @@ describe('BrandSellersClient', () => {
     it('title survives as h1 with a breadcrumb', async () => {
       stubFetch({ [ROUTE]: { body: EMPTY } });
       render(<BrandSellersClient />);
-      expect(await screen.findByRole('heading', { level: 1, name: 'Markalarımı Kimler Satıyor' })).toBeTruthy();
+      expect(
+        await screen.findByRole('heading', { level: 1, name: 'Markalarımı Kimler Satıyor' }),
+      ).toBeTruthy();
       expect(screen.getByRole('navigation', { name: 'Konum' })).toBeTruthy();
     });
 
@@ -127,9 +136,11 @@ describe('BrandSellersClient', () => {
       stubFetch({ [ROUTE]: { body: EMPTY } });
       render(<BrandSellersClient />);
       await screen.findByRole('region', { name: 'Satıcılar' });
-      expect(within(screen.getByRole('group', { name: 'Dönem' })).getByRole('button', { name: 'Son 30 gün' }).getAttribute('aria-pressed')).toBe('true');
+      expect(screen.getByRole('button', { name: /^Dönem:/ }).getAttribute('aria-haspopup')).toBe('dialog');
       vi.restoreAllMocks();
-      expect(within(screen.getByRole('group', { name: 'Pazaryeri' })).getByRole('button', { name: 'Hepsiburada' })).toBeTruthy();
+      expect(
+        within(screen.getByRole('group', { name: 'Pazaryeri' })).getByRole('button', { name: 'Hepsiburada' }),
+      ).toBeTruthy();
     });
 
     it('choosing a period re-fetches from that many days ago and keeps it pressed', async () => {
@@ -140,11 +151,15 @@ describe('BrandSellersClient', () => {
       try {
         stubFetch({ [ROUTE]: { body: EMPTY } });
         render(<BrandSellersClient />);
-        const group = await screen.findByRole('group', { name: 'Dönem' });
-        fireEvent.click(within(group).getByRole('button', { name: 'Son 7 gün' }));
-        await waitFor(() => expect(Number(lastRequestParam(ROUTE, 'sinceMs'))).toBe(NOW - 7 * 24 * 60 * 60 * 1000));
-        expect(within(group).getByRole('button', { name: 'Son 7 gün' }).getAttribute('aria-pressed')).toBe('true');
-        expect(within(group).getByRole('button', { name: 'Son 30 gün' }).getAttribute('aria-pressed')).toBe('false');
+        const trigger = await screen.findByRole('button', { name: /^Dönem:/ });
+        fireEvent.click(trigger);
+        fireEvent.click(screen.getByRole('button', { name: 'Son 1 Hafta' }));
+        await waitFor(() =>
+          expect(Number(lastRequestParam(ROUTE, 'sinceMs'))).toBe(bounds(recent(7, NOW)).sinceMs),
+        );
+        fireEvent.click(trigger);
+        expect(screen.getByRole('button', { name: 'Son 1 Hafta' }).getAttribute('aria-pressed')).toBe('true');
+        expect(screen.getByRole('button', { name: 'Son 1 Ay' }).getAttribute('aria-pressed')).toBe('false');
       } finally {
         spy.mockRestore();
       }
@@ -187,7 +202,9 @@ describe('BrandSellersClient', () => {
     function postedBody(path: string): unknown {
       const call = vi
         .mocked(fetch)
-        .mock.calls.find((c) => String(c[0]).startsWith(path) && (c[1] as RequestInit | undefined)?.method === 'POST');
+        .mock.calls.find(
+          (c) => String(c[0]).startsWith(path) && (c[1] as RequestInit | undefined)?.method === 'POST',
+        );
       return call ? JSON.parse(String((call[1] as RequestInit).body)) : undefined;
     }
 
@@ -222,7 +239,10 @@ describe('BrandSellersClient', () => {
           body: {
             ...REPORT,
             sellers: [
-              { ...seller('111', 'Birinci'), identity: { officialName: 'BİRİNCİ TİCARET A.Ş.', resolvedAt: 1 } },
+              {
+                ...seller('111', 'Birinci'),
+                identity: { officialName: 'BİRİNCİ TİCARET A.Ş.', resolvedAt: 1 },
+              },
               seller('222', 'İkinci'),
             ],
           },

@@ -1,4 +1,5 @@
 'use client';
+import { NativeTable } from '@/components/native-table/native-table';
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
@@ -819,7 +820,7 @@ function DecisionsTable({ decisions }: { decisions: Decision[] }) {
   }
   return (
     <TableFrame maxHeight="50vh">
-      <table className="w-full text-sm">
+      <NativeTable gridId="dashboard-client-1">
         <thead className={`${STICKY_HEAD} text-left text-xs uppercase text-(--color-muted)`}>
           <tr>
             <th scope="col" className="px-3 py-2">
@@ -873,7 +874,7 @@ function DecisionsTable({ decisions }: { decisions: Decision[] }) {
             );
           })}
         </tbody>
-      </table>
+      </NativeTable>
     </TableFrame>
   );
 }
@@ -1017,7 +1018,7 @@ function BrandAuditSection({ audit }: { audit: BrandAudit }) {
         </summary>
         <div className="border-t border-(--color-border) p-4">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <NativeTable gridId="dashboard-client-2">
               <thead className="text-left text-xs uppercase text-(--color-muted)">
                 <tr>
                   <th scope="col" className="px-2 py-1">
@@ -1066,7 +1067,7 @@ function BrandAuditSection({ audit }: { audit: BrandAudit }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </NativeTable>
           </div>
 
           {/* Otuz günlük seyir. Boş gün, hiçbir şeyin *saklanmadığı* gündür (teklif seti

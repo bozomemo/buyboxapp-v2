@@ -1,4 +1,5 @@
 'use client';
+import { NativeTable } from '@/components/native-table/native-table';
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
@@ -428,7 +429,7 @@ export function ListingDetailClient({ id }: { id: string }) {
         )}
         <PriceHistoryChart history={competition.priceHistory} ourPrice={listing.price} />
         <TableFrame className="mt-3" maxHeight="50vh">
-          <table className="w-full text-xs">
+          <NativeTable gridId="listing-detail-client-table-1" className="w-full text-xs" pagination={pagedOffers}>
             <thead className={`${STICKY_HEAD} text-left uppercase text-(--color-muted)`}>
               <tr>
                 <th className="px-2 py-1">Sıra</th>
@@ -441,7 +442,7 @@ export function ListingDetailClient({ id }: { id: string }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-(--color-border)">
-              {pagedOffers.rows.map((o, i) => (
+              {pagedOffers.allRows.map((o, i) => (
                 <tr key={i}>
                   <td className="px-2 py-1">{o.rank}</td>
                   <td className="px-2 py-1">{o.sellerName}</td>
@@ -460,7 +461,7 @@ export function ListingDetailClient({ id }: { id: string }) {
                 </tr>
               )}
             </tbody>
-          </table>
+          </NativeTable>
         </TableFrame>
         <div className="mt-2">
           <Pagination state={pagedOffers} label="teklif" />
@@ -627,7 +628,7 @@ export function ListingDetailClient({ id }: { id: string }) {
           </Button>
         </div>
         <TableFrame maxHeight="50vh">
-          <table className="w-full text-xs">
+          <NativeTable gridId="listing-detail-client-table-2" className="w-full text-xs" pagination={pagedHistory}>
             <thead className={`${STICKY_HEAD} text-left uppercase text-(--color-muted)`}>
               <tr>
                 <th className="px-2 py-1">Karar Zamanı</th>
@@ -642,7 +643,7 @@ export function ListingDetailClient({ id }: { id: string }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-(--color-border)">
-              {pagedHistory.rows.map((h) => (
+              {pagedHistory.allRows.map((h) => (
                 <tr key={h.id}>
                   <td className="px-2 py-1">{formatDateTime(h.decidedAt)}</td>
                   <td className="px-2 py-1">
@@ -669,7 +670,7 @@ export function ListingDetailClient({ id }: { id: string }) {
                 </tr>
               )}
             </tbody>
-          </table>
+          </NativeTable>
         </TableFrame>
         <div className="mt-2">
           <Pagination state={pagedHistory} label="karar" />

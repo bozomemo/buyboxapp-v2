@@ -9,6 +9,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
+  brandProductsRepo,
   competitorSellersRepo,
   configRepo,
   createDb,
@@ -158,6 +159,48 @@ describe('GET /api/tracked-products/[id]', () => {
 });
 
 describe('GET /api/tracked-products', () => {
+  it('returns the unit PSF separately from a multipack price and keeps unlinked cards empty', async () => {
+    const pack = await addProduct('İkili paket');
+    const unlinked = await addProduct('Bağsız');
+    const id = newId();
+    await brandProductsRepo.insertBrandProduct(appDb, {
+      id,
+      name: 'Tek birim',
+      referencePrice: 210000n,
+      minPrice: null,
+      maxPrice: null,
+      barcode: null,
+      referencePriceSource: null,
+      unitPrice: null,
+      desi: null,
+      source: 'manual',
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    expect(
+      (
+        await brandProductsRepo.linkCard(appDb, {
+          id: newId(),
+          brandProductId: id,
+          trackedProductId: pack,
+          unitMultiplier: 2,
+          isPrimary: true,
+          linkSource: 'manual',
+          linkedAt: 2,
+        })
+      ).ok,
+    ).toBe(true);
+    const { products } = await list('?includeNoSeller=true');
+    expect(products.find((p) => p.id === pack)).toMatchObject({
+      referencePrice: '420000',
+      brandProduct: { id, unitPsf: '210000', unitMultiplier: 2 },
+    });
+    expect(products.find((p) => p.id === unlinked)).toMatchObject({
+      referencePrice: null,
+      brandProduct: null,
+    });
+  });
+
   it('orders by review count, most first, and hides nobody-selling cards by default', async () => {
     await addProduct('Az', { ratingCount: 5, hasSellers: true });
     await addProduct('Çok', { ratingCount: 500, hasSellers: true });

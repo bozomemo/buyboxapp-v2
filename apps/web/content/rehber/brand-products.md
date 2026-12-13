@@ -1,6 +1,6 @@
 ---
 id: brand-products
-title: Marka Stok
+title: Ürünler
 section: screens
 order: 20
 module: brand
@@ -9,7 +9,7 @@ routes:
   - /brand/products/[id]
 ---
 
-**Marka Denetimi → Stok** ekranı kendi ürünlerinizin listesidir. Her ürün için PSF (tavsiye satış fiyatı) ve isterseniz bir min/max fiyat aralığı yazarsınız; sonra ürünü Trendyol ve Hepsiburada'daki ürün sayfalarına (bu rehberde **kart** diyoruz) bağlarsınız. Bir ürün birden çok karta bağlanabilir: aynı ürün iki pazaryerinde, ya da tekli ve üçlü paket olarak ayrı kartlarda satılıyor olabilir. Fiyat aralığı alarmı ve [İlanlar](/rehber/brand-listings) ekranı bu bağlara dayanır. Ürün listenizi ilk kez kurarken ya da fiyatlarınızı değiştirdiğinizde bu ekranı açın.
+**Marka Denetimi → Ürünler** ekranı kendi ürünlerinizin listesidir. Her ürün için PSF (tavsiye satış fiyatı) ve isterseniz bir min/max fiyat aralığı yazarsınız; sonra ürünü Trendyol ve Hepsiburada'daki ürün sayfalarına (bu rehberde **kart** diyoruz) bağlarsınız. Bir ürün birden çok karta bağlanabilir: aynı ürün iki pazaryerinde, ya da tekli ve üçlü paket olarak ayrı kartlarda satılıyor olabilir. Fiyat aralığı alarmı ve [İlanlar](/rehber/brand-listings) ekranı bu bağlara dayanır. Ürün listenizi ilk kez kurarken ya da fiyatlarınızı değiştirdiğinizde bu ekranı açın.
 
 ## Fiyatlar birim başınadır
 
@@ -25,7 +25,7 @@ Alarmın nasıl çalıştığı için bkz. [Marka Alarmları](/rehber/brand-aler
 
 ## Ürüne özel PSF toleransı
 
-Stok kartında **PSF toleransı** girerseniz denetim bulgularında bu ürün için genel toleransın yerini alır. Örneğin %5 toleransta PSF'nin tam %5 altındaki bir fiyat sınırı aşmaz. %0 girerseniz her düşüş dikkate alınır. Bu değer fiyat gönderimi yapmaz ve minimum ya da maksimum fiyat alarmını değiştirmez.
+Ürün kartında **PSF toleransı** girerseniz denetim bulgularında bu ürün için genel toleransın yerini alır. Örneğin %5 toleransta PSF'nin tam %5 altındaki bir fiyat sınırı aşmaz. %0 girerseniz her düşüş dikkate alınır. Bu değer fiyat gönderimi yapmaz ve minimum ya da maksimum fiyat alarmını değiştirmez.
 
 Excel veya CSV yüklerken **PSF Toleransı (%)** sütununu atlamak mevcut değeri korur. Hücreyi boş bırakmak genel ayara döndürür. 0 ile 100 arasında bir değer girin. Excel'de yüzde biçiminde görünen 8,5% hücresi 8,5 olarak okunur.
 
@@ -135,7 +135,7 @@ Ekleme, düzenleme ve silme Yönetici ve Fiyat Yöneticisi rollerine açıktır.
 
 ## Ürün sayfası
 
-Listede bir ürün adına tıklayınca ürünün kendi sayfası açılır. **Stok listesine dön** sizi listeye geri götürür. **Düzenle** Stok ekranını bu ürünün formu açık olarak açar. **Ürünü sil** onay sorduktan sonra ürünü siler ve sizi Stok listesine götürür; bağlı kartlar takip listesinde kalır. Bu iki düğme Yönetici ve Fiyat Yöneticisi rollerine açıktır.
+Ürün adına tıklayarak ayrıntıları açabilirsiniz. **Ürün listesine dön** sizi listeye götürür. **Düzenle**, Ürünler ekranında ilgili ürünün formunu açar. **Ürünü sil** ile işlemi onayladığınızda ürün silinir ve listeye dönersiniz. Bağlı kartlar takip listesinde kalır. Düzenleme ve silme işlemlerini Yönetici ve Fiyat Yöneticisi yapabilir.
 
 ### Özet kutuları
 

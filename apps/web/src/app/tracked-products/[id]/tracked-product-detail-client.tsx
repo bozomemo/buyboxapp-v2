@@ -1,4 +1,5 @@
 'use client';
+import { NativeTable } from '@/components/native-table/native-table';
 
 import { Help } from '@/components/field-help';
 import { DateFilter } from '@/components/brand-date/date-filter';
@@ -268,6 +269,7 @@ export function TrackedProductDetailClient({ id }: { id: string }) {
   // Review 2026-11-25 Y8: a seller that states no stock is unknown, not 0 — summed as 0, a
   // product nobody states stock for read as an empty shelf.
   const stockKnown = activeSellers.filter((s) => s.current?.offeredStock != null);
+  const hbStocks = stockKnown.filter((s) => s.current?.stockFromHepsiburada).length;
   const totalStock = stockKnown.reduce((sum, s) => sum + (s.current?.offeredStock ?? 0), 0);
   const totalStockText =
     stockKnown.length === 0
@@ -362,6 +364,11 @@ export function TrackedProductDetailClient({ id }: { id: string }) {
             >
               {totalStockText}
             </div>
+            {hbStocks > 0 && (
+              <div className="text-xs text-(--color-muted)">
+                {formatNumber(hbStocks)} satıcının stoku Hepsiburada’dan
+              </div>
+            )}
           </div>
           <div>
             {/* İki ayrı olgu, iki ayrı satır: ne zaman baktık, ve en son ne zaman bir şey
@@ -437,7 +444,7 @@ export function TrackedProductDetailClient({ id }: { id: string }) {
           />
         ) : (
           <TableFrame maxHeight="none">
-            <table className="w-full text-sm">
+            <NativeTable gridId="tracked-product-detail-client-1" grouped>
               <thead className={`${STICKY_HEAD} text-left uppercase text-(--color-muted)`}>
                 <tr>
                   <th className="px-2 py-1">Sıra</th>
@@ -527,7 +534,7 @@ export function TrackedProductDetailClient({ id }: { id: string }) {
                               (doc 15 §3.3: "Absolute time is correct only where the exact instant
                               is the point"), tıpkı `/listings/[id]`'nin Fiyat Geçmişi'nin mutlak
                               zaman kullanmaya devam etmesi gibi. */}
-                          <table className="w-full text-sm">
+                          <NativeTable gridId="tracked-product-detail-client-2">
                             <thead><tr><th>Tarih</th><th>Sıra</th><th>Fiyat</th><th>Stok</th><th>Kampanya</th></tr></thead>
                             <tbody className="divide-y divide-(--color-border)">
                               {[...s.points].reverse().map((p) => (
@@ -544,14 +551,14 @@ export function TrackedProductDetailClient({ id }: { id: string }) {
                                 </tr>
                               ))}
                             </tbody>
-                          </table>
+                          </NativeTable>
                         </td>
                       </tr>
                     ),
                   ];
                 })}
               </tbody>
-            </table>
+            </NativeTable>
           </TableFrame>
         )}
       </section>
@@ -571,7 +578,7 @@ export function TrackedProductDetailClient({ id }: { id: string }) {
           </div>
         ) : (
           <TableFrame className="mt-3" maxHeight="none">
-            <table className="w-full text-sm">
+            <NativeTable gridId="tracked-product-detail-client-3">
               <thead className={`${STICKY_HEAD} text-left uppercase text-(--color-muted)`}>
                 <tr>
                   <th className="px-2 py-1">Bakış</th>
@@ -590,7 +597,7 @@ export function TrackedProductDetailClient({ id }: { id: string }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </NativeTable>
           </TableFrame>
         )}
       </section>

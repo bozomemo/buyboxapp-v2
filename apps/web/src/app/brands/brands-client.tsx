@@ -1,4 +1,5 @@
 'use client';
+import { NativeTable } from '@/components/native-table/native-table';
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
@@ -102,7 +103,7 @@ export function BrandsClient() {
       ) : (
         <>
           <TableFrame>
-            <table className="w-full text-sm">
+            <NativeTable gridId="brands-client-table-1" className="w-full text-sm" pagination={paged}>
               <thead
                 className={`${STICKY_HEAD} bg-(--color-hover) text-left text-xs uppercase text-(--color-muted)`}
               >
@@ -113,7 +114,7 @@ export function BrandsClient() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-(--color-border)">
-                {paged.rows.map((b) => (
+                {paged.allRows.map((b) => (
                   <tr key={b.id}>
                     <td className="px-2 py-1">
                       <Link
@@ -127,7 +128,7 @@ export function BrandsClient() {
                     <td className="px-2 py-1 text-right">{formatNumber(b.listingCount)}</td>
                   </tr>
                 ))}
-                {paged.rows.length === 0 && (
+                {paged.allRows.length === 0 && (
                   <tr>
                     <td colSpan={3} className="px-2 py-6 text-center text-(--color-muted)">
                       Aramayla eşleşen marka yok.
@@ -135,7 +136,7 @@ export function BrandsClient() {
                   </tr>
                 )}
               </tbody>
-            </table>
+            </NativeTable>
           </TableFrame>
 
           <Pagination state={paged} label="marka" />

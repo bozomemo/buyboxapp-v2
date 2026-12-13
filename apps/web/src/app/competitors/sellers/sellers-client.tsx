@@ -1,4 +1,5 @@
 'use client';
+import { NativeTable } from '@/components/native-table/native-table';
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
@@ -349,7 +350,7 @@ export function SellersClient() {
       </div>
 
       <TableFrame>
-        <table className="text-sm" style={resizableTableStyle(COLUMN_DEFS, columns)}>
+        <NativeTable gridId="sellers-client-table-1" className="text-sm" style={resizableTableStyle(COLUMN_DEFS, columns)} pagination={paged}>
           <thead className={`${STICKY_HEAD} text-left`}>
             <tr>
               {COLUMN_DEFS.filter((d) => columns.isVisible(d.id)).map((d) => (
@@ -360,7 +361,7 @@ export function SellersClient() {
             </tr>
           </thead>
           <tbody>
-            {paged.rows.map((s) => (
+            {paged.allRows.map((s) => (
               <tr key={`${s.marketplaceCode}:${s.sellerRef}`} className="border-t border-(--color-border)">
                 {COLUMN_DEFS.filter((d) => columns.isVisible(d.id)).map((d) => (
                   <td
@@ -392,7 +393,7 @@ export function SellersClient() {
               </tr>
             )}
           </tbody>
-        </table>
+        </NativeTable>
       </TableFrame>
 
       <Pagination state={paged} label="satıcı" />

@@ -1,4 +1,5 @@
 'use client';
+import { NativeTable } from '@/components/native-table/native-table';
 
 import { useEffect, useState } from 'react';
 import { formatMoney } from '@/lib/format';
@@ -461,7 +462,7 @@ export function PolicyClient() {
             )}
             {preview.sample.length > 0 && (
               <div className="mt-3 max-h-64 overflow-auto">
-                <table className="w-full text-xs">
+                <NativeTable gridId="policy-client-table-1" className="w-full text-xs">
                   <thead className="text-left text-(--color-muted)">
                     <tr>
                       <th className="py-1">Ürün</th>
@@ -480,7 +481,7 @@ export function PolicyClient() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </NativeTable>
               </div>
             )}
           </div>

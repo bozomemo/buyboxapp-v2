@@ -6,11 +6,24 @@ order: 21
 module: brand
 routes:
   - /brand/listings
+  - /brand/listings/ornek
 ---
 
-**Marka Denetimi → İlanlar** ekranı, gerçekten izlediğiniz pazaryeri kartlarını gösterir. Bir markanın kataloğunda yüzlerce kart olabilir ama çoğu satmaz; bu ekran yalnızca iki tür kartı listeler:
+**Marka Denetimi → İlanlar** ekranında her stok ürünü için Hepsiburada ve Trendyol fiyatlarını bir arada görebilirsiniz. **Kart bağla** stok ürününü açar. **Kartı aç** sizi bağlı kartın tarama geçmişine götürür.
 
-- [Stok](/rehber/brand-products) ekranında **ürünlerinizden birine bağlı** kartlar,
+## Tabloyu kullanma
+
+- Ürün adı veya barkod yazdığınızda sonuçlar otomatik güncellenir. Örneğin “buyuk” araması “Büyük” ifadesini de bulur.
+- **Buybox sapması** güncel fiyatın seçili dönemdeki ortalama fiyata göre yüzde farkıdır. Çizgi, hesaplama için yeterli veri olmadığını gösterir. Fiyat ve sapma sıralamasında en düşük güncel fiyatlı kart esas alınır.
+- Sütun adına basarak artan veya azalan sırayı seçin. Üçüncü tıklama sıralamayı kaldırır. Başlıktaki filtre simgesinden veya sağdaki **Filtreler** panelinden koşul belirleyin.
+- **Kolonlar** panelinde sütunları seçin ve oklarla sıralayın. Başlığı sürükleyerek sütunu taşıyabilir, kenarını sürükleyerek genişliğini ayarlayabilirsiniz. Üç nokta menüsünden sütunu sabitleyebilirsiniz. Düzen bu tarayıcıda saklanır.
+- **Sayfayı indir** görünen sayfayı, **Seçilenleri indir** işaretlediğiniz ürünleri Excel ile açılabilen CSV dosyasına aktarır. Her pazaryeri kartı ayrı satırda yer alır. Sayfa veya filtre değiştiğinde seçim temizlenir.
+
+## Kart ayrıntıları
+
+**Kart ayrıntıları** iki tür kartı gösterir.
+
+- [Ürünler](/rehber/brand-products) ekranında **ürünlerinizden birine bağlı** kartlar,
 - [Takip Edilen Ürünler](/rehber/tracked-products) ekranında ya da burada **yıldızladığınız** (favori) kartlar.
 
 Bu kartlara yaklaşık yarım saatte bir bakılır ve buybox fiyatı fiyat aralığınızla karşılaştırılır. Günlük kontrol için açacağınız ana ekran budur.
@@ -79,7 +92,7 @@ Bağlı olmayan favori kartta bu üç sütunda **—** görünür.
 ## Sık sorulanlar
 
 **Bir kartı bu ekrana nasıl eklerim?**
-Ya [Stok](/rehber/brand-products) ekranında bir ürüne bağlayın ya da [Takip Edilen Ürünler](/rehber/tracked-products) ekranında yıldızlayın.
+Ya [Ürünler](/rehber/brand-products) ekranında bir ürüne bağlayın ya da [Takip Edilen Ürünler](/rehber/tracked-products) ekranında yıldızlayın.
 
 **Durum "Bilinmiyor" yazıyor, sorun var mı?**
 Karta henüz bakılmamış ya da son bakışta bilgi alınamamış olabilir. **Son bakış** sütununa ve [İşler](/rehber/jobs) ekranındaki İlanlar turuna bakın.
@@ -91,6 +104,6 @@ Evet, yıldızlayın. Kart burada görünür ama ürününüze bağlı olmadığ
 Birim buybox yuvarlanmış bir gösterimdir. Sistem karşılaştırmayı kuruşu kuruşuna, eşiği çarpanla çarparak yapar; birkaç kuruşluk fark aralık dışına çıkarabilir.
 
 **Tahmini kâr hücresinde "tarife yok" yazıyor.**
-Komisyon tarifesini [Kâr Ayarları](/rehber/brand-profit) ekranından yükleyin ve ürünün barkodunun Stok'ta yazılı olduğunu kontrol edin. Tarife yüklemeden tahmin görmek için Kâr Ayarları'ndaki **Varsayılan komisyon (%)** alanını doldurabilirsiniz.
+Komisyon tarifesini [Kâr Ayarları](/rehber/brand-profit) ekranından yükleyin ve ürünün barkodunun Ürünler ekranında kayıtlı olduğunu kontrol edin. Tarife yüklemeden tahmin görmek için Kâr Ayarları'ndaki **Varsayılan komisyon (%)** alanını doldurabilirsiniz.
 
 <!-- kaynak: doc 17 §4.1, §5.1, §8; brand roadmap §6.7; apps/web/src/app/brand/listings/listings-client.tsx; api/tracked-products/favourite permission -->

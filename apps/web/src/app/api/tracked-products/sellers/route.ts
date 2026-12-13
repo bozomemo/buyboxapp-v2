@@ -22,6 +22,7 @@ async function getHandler(request: Request) {
   const { sinceMs } = periodWindowFrom(params);
   const sellers = await trackedProductsRepo.trackedProductSellerOptions(getAppDb(), {
     sinceMs,
+    linkedBrandAt: Date.now(),
     marketplaceCode: optionalString(params, 'marketplaceCode'),
     watchedBrandId: optionalString(params, 'watchedBrandId'),
   });

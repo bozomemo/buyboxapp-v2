@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { recent, bounds } from '@/components/brand-date/dates';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { lastRequestParam, stubFetch } from '@/test-utils';
 import { BrandComparisonClient } from './brand-comparison-client';
@@ -156,7 +157,7 @@ describe('BrandComparisonClient', () => {
       render(<BrandComparisonClient />);
       await screen.findByText('Bu dönemde hiçbir marka için kayıtlı bakış yok.', { exact: false });
       expect(screen.getByRole('region', { name: 'Dönem özeti' })).toBeTruthy();
-      expect(within(screen.getByRole('group', { name: 'Dönem' })).getByRole('button', { name: 'Son 30 gün' }).getAttribute('aria-pressed')).toBe('true');
+      expect(screen.getByRole('button', { name: /^Dönem:/ }).getAttribute('aria-haspopup')).toBe('dialog');
       expect(screen.getByRole('navigation', { name: 'Konum' })).toBeTruthy();
     });
 
@@ -172,11 +173,13 @@ describe('BrandComparisonClient', () => {
           },
         });
         render(<BrandComparisonClient />);
-        const group = await screen.findByRole('group', { name: 'Dönem' });
-        fireEvent.click(within(group).getByRole('button', { name: 'Son 7 gün' }));
-        await waitFor(() => expect(Number(lastRequestParam(ROUTE, 'sinceMs'))).toBe(NOW - 7 * 24 * 60 * 60 * 1000));
-        expect(within(group).getByRole('button', { name: 'Son 7 gün' }).getAttribute('aria-pressed')).toBe('true');
-        expect(within(group).getByRole('button', { name: 'Son 30 gün' }).getAttribute('aria-pressed')).toBe('false');
+        const trigger = await screen.findByRole('button', { name: /^Dönem:/ });
+      fireEvent.click(trigger);
+        fireEvent.click(screen.getByRole('button', { name: 'Son 1 Hafta' }));
+        await waitFor(() => expect(Number(lastRequestParam(ROUTE, 'sinceMs'))).toBe(bounds(recent(7,NOW)).sinceMs));
+        fireEvent.click(trigger);
+        expect(screen.getByRole('button', { name: 'Son 1 Hafta' }).getAttribute('aria-pressed')).toBe('true');
+        expect(screen.getByRole('button', { name: 'Son 1 Ay' }).getAttribute('aria-pressed')).toBe('false');
       } finally {
         spy.mockRestore();
       }

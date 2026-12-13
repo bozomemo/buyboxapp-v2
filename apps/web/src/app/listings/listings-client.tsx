@@ -1,4 +1,5 @@
 'use client';
+import { NativeTable } from '@/components/native-table/native-table';
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -917,7 +918,7 @@ export function ListingsClient() {
         />
       ) : (
         <TableFrame>
-          <table className="text-xs" style={resizableTableStyle(COLUMN_DEFS, columns, SELECT_COLUMN_PX)}>
+          <NativeTable gridId="listings-client-table-1" external className="text-xs" style={resizableTableStyle(COLUMN_DEFS, columns, SELECT_COLUMN_PX)}>
             <thead className={`${STICKY_HEAD} bg-(--color-hover) text-left uppercase text-(--color-muted)`}>
               <tr>
                 <th className="px-2 py-2" style={{ width: SELECT_COLUMN_PX }}>
@@ -971,7 +972,7 @@ export function ListingsClient() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </NativeTable>
         </TableFrame>
       )}
 

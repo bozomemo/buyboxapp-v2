@@ -65,7 +65,7 @@ describe('BrandAlertsClient', () => {
   });
 
   // Review 2026-11-25 Y6: the only linked card was paused, and the screen sent the operator to
-  // Stok to link a card that was already linked.
+  // Ürünler to link a card that was already linked.
   it('empty with every linked card paused: says so, not "nothing linked"', async () => {
     stubFetch({ '/api/brand/alerts': { body: body({ staleness: [], linkedCardCount: 1 }) } });
     render(<BrandAlertsClient />);
@@ -74,10 +74,11 @@ describe('BrandAlertsClient', () => {
     expect(screen.queryByText(/hiçbir ürününüze pazaryeri kartı bağlanmamış/)).toBeNull();
   });
 
-  it('empty with nothing linked: points to Stok', async () => {
+  it('empty with nothing linked: points to Ürünler', async () => {
     stubFetch({ '/api/brand/alerts': { body: body({ staleness: [], linkedCardCount: 0 }) } });
     render(<BrandAlertsClient />);
     expect(await screen.findByText(/hiçbir ürününüze pazaryeri kartı bağlanmamış/)).toBeTruthy();
+    expect(screen.getByText(/Ürünler ekranından bağlayabilirsiniz/)).toBeTruthy();
   });
 
   // Review 2026-11-25 Y9: "webhook bekliyor · e-posta bekliyor · SMS bekliyor" with no channel set

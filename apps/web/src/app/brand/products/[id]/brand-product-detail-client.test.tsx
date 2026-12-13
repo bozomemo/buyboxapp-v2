@@ -54,19 +54,14 @@ function detail(cards: unknown[]) {
 }
 
 describe('BrandProductDetailClient', () => {
-  // Review 2026-11-25 Y4: a card found by the brand sweep stores a site-relative path, which the
-  // browser resolved against the app and opened its own 404 — and the link was pinned to one
-  // seller through `merchantId`.
-  it('links a swept card to the marketplace, not to the app, and to the product rather than one seller', async () => {
+  it('opens the tracked product detail in the same tab', async () => {
     stubFetch({ '/api/brand-products/bp1': { body: detail([card()]) } });
     render(<BrandProductDetailClient id="bp1" />);
     const link = await screen.findByRole('link', { name: 'Felicia Kedi Maması 2 kg' });
-    expect(link.getAttribute('href')).toBe(
-      'https://www.trendyol.com/felicia/kedi-mamasi-p-266709809?boutiqueId=61',
-    );
+    expect(link.getAttribute('href')).toBe('/tracked-products/tp1');
+    expect(link.getAttribute('target')).toBeNull();
   });
 
-  // Review 2026-11-25 O7. The multiplier stays asked, never defaulted (doc 17 §2.4) — but the
   // refusal has to say what to write, not only that the empty field is wrong.
   it('explains what the multiplier is when it is left empty', async () => {
     stubFetch({ '/api/brand-products/bp1': { body: detail([]) } });
@@ -80,11 +75,14 @@ describe('BrandProductDetailClient', () => {
 
 // Review 2026-11-25: the product itself could be neither edited nor deleted from its own page.
 describe('product actions', () => {
-  it('links to editing it on Stok', async () => {
+  it('links back to Ürünler from the breadcrumb, return button and edit action', async () => {
     stubFetch({ '/api/brand-products/bp1': { body: detail([]) } });
     render(<BrandProductDetailClient id="bp1" />);
     const edit = await screen.findByRole('link', { name: 'Düzenle' });
     expect(edit.getAttribute('href')).toBe('/brand/products?edit=bp1');
+    const trail = screen.getByRole('navigation', { name: 'Konum' });
+    expect(within(trail).getByRole('link', { name: 'Ürünler' }).getAttribute('href')).toBe('/brand/products');
+    expect(screen.getByRole('link', { name: 'Ürün listesine dön' }).getAttribute('href')).toBe('/brand/products');
   });
 
   it('deletes it after confirmation', async () => {

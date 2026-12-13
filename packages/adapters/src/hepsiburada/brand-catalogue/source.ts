@@ -143,6 +143,13 @@ export class HepsiburadaBrandCatalogueSource implements IBrandCatalogueSource {
       );
     }
     const searchTerm = query.searchTerm?.trim() ?? '';
+    const ref = query.brandRef?.trim().toLowerCase();
+    if (!searchTerm && ref && /^[a-z0-9][a-z0-9-]{0,79}$/.test(ref) &&
+        process.env.BRAND_HB_PUBLIC_SLUGS?.split(',').includes(ref)) {
+      const url = new URL('/'+ref, this.baseUrl);
+      if (pageIndex > 1) url.searchParams.set('sayfa', String(pageIndex));
+      return url.href;
+    }
     if (searchTerm === '') {
       throw new BrandCatalogueError(
         'Hepsiburada addresses its catalogue by search term only; a brand ref alone cannot be swept (api-references §2.13)',

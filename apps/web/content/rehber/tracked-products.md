@@ -76,7 +76,7 @@ Duraklatılmış kartlar soluk görünür.
 ### Bir kartı ürününüze bağlamak
 
 1. Satırda **Ürünüme bağla**'ya tıklayın. Tablonun üstünde bir panel açılır.
-2. **Stok ürünü** listesinden ürününüzü seçin. Liste boşsa önce [Marka Stok](/rehber/brand-products) ekranında ürün ekleyin.
+2. **Stok ürünü** listesinden ürününüzü seçin. Liste boşsa önce [Ürünler](/rehber/brand-products) ekranında ürün ekleyin.
 3. **Adet çarpanı** alanına bir alışta kaç adet ürün gittiğini yazın (tekli kart için 1, üçlü paket için 3). Bu alan bilerek boş gelir.
 4. **Bağla**'ya tıklayın.
 

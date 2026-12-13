@@ -1,3 +1,4 @@
+import { recent, bounds } from '@/components/brand-date/dates';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { lastRequestParam, stubFetch } from '@/test-utils';
@@ -195,8 +196,9 @@ describe('FindingsClient', () => {
       let t = 1_800_000_000_000;
       vi.spyOn(Date, 'now').mockImplementation(() => (t += 1000));
       populated();
-      const group = await screen.findByRole('group', { name: 'Dönem' });
-      expect(within(group).getByRole('button', { name: 'Son 30 gün' }).getAttribute('aria-pressed')).toBe('true');
+      const trigger = await screen.findByRole('button', { name: /^Dönem:/ });
+      fireEvent.click(trigger);
+      expect(screen.getByLabelText('Başlangıç').getAttribute('value')).toBe(recent().from);
       vi.restoreAllMocks();
     });
 
@@ -207,12 +209,14 @@ describe('FindingsClient', () => {
       const spy = vi.spyOn(Date, 'now').mockReturnValue(NOW);
       try {
         populated();
-        const group = await screen.findByRole('group', { name: 'Dönem' });
-        fireEvent.click(within(group).getByRole('button', { name: 'Son 7 gün' }));
+        const trigger = await screen.findByRole('button', { name: /^Dönem:/ });
+      fireEvent.click(trigger);
+        fireEvent.click(screen.getByRole('button', { name: 'Son 1 Hafta' }));
         const route = '/api/brand-reports/findings';
-        await waitFor(() => expect(Number(lastRequestParam(route, 'sinceMs'))).toBe(NOW - 7 * 24 * 60 * 60 * 1000));
-        expect(within(group).getByRole('button', { name: 'Son 7 gün' }).getAttribute('aria-pressed')).toBe('true');
-        expect(within(group).getByRole('button', { name: 'Son 30 gün' }).getAttribute('aria-pressed')).toBe('false');
+        await waitFor(() => expect(Number(lastRequestParam(route, 'sinceMs'))).toBe(bounds(recent(7,NOW)).sinceMs));
+        fireEvent.click(trigger);
+        expect(screen.getByRole('button', { name: 'Son 1 Hafta' }).getAttribute('aria-pressed')).toBe('true');
+        expect(screen.getByRole('button', { name: 'Son 1 Ay' }).getAttribute('aria-pressed')).toBe('false');
       } finally {
         spy.mockRestore();
       }
@@ -320,7 +324,7 @@ describe('not on the authorised list', () => {
     });
     render(<FindingsClient />);
     const summary = await screen.findByRole('region', { name: /5 satıcı yetkili listesinde yok/ });
-    expect(within(summary).getAllByRole('row')).toHaveLength(6);
+    await vi.waitFor(() => expect(within(summary).getAllByRole('row')).toHaveLength(6));
     expect(within(summary).getByRole('link', { name: /Satıcı Politikası/ }).getAttribute('href')).toBe(
       '/watched-brands/policy',
     );

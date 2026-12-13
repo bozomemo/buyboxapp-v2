@@ -71,6 +71,9 @@ export interface PaginationState {
 }
 
 export interface PagedRows<T> extends PaginationState {
+  /** Native tables filter and order this complete local collection before slicing it. */
+  allRows: readonly T[];
+  setResultCount: (count: number | null) => void;
   /** The slice to render. */
   rows: T[];
   totalPages: number;
@@ -92,13 +95,15 @@ export function usePagedRows<T>(
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(initialPageSize);
 
+  const [resultCount, setResultCount] = useState<number | null>(null);
   const lastResetKey = useRef(resetKey);
   if (lastResetKey.current !== resetKey) {
     lastResetKey.current = resetKey;
     if (page !== 0) setPage(0);
   }
 
-  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const total = Math.min(rows.length, resultCount ?? rows.length);
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
   // Clamped rather than corrected in an effect: when a filter shrinks the result set the row
   // slice has to be right in the *same* render, or the screen flashes an empty page first.
   const safePage = Math.min(page, totalPages - 1);
@@ -109,9 +114,11 @@ export function usePagedRows<T>(
 
   return {
     rows: pageRows,
+    allRows: rows,
+    setResultCount,
     page: safePage,
     pageSize,
-    total: rows.length,
+    total,
     totalPages,
     setPage,
     setPageSize,
@@ -198,11 +205,7 @@ export function Pagination({
           <span className="text-(--color-muted)">
             {formatNumber(page + 1)} / {formatNumber(totalPages)}
           </span>
-          <PageButton
-            label="Sonraki"
-            disabled={page + 1 >= totalPages}
-            onClick={() => setPage(page + 1)}
-          />
+          <PageButton label="Sonraki" disabled={page + 1 >= totalPages} onClick={() => setPage(page + 1)} />
           <PageButton
             label="»"
             title="Son sayfa"
@@ -256,6 +259,8 @@ function readColumnPrefs(storageKey: string): StoredColumnPrefs | undefined {
 }
 
 export interface ColumnPrefs<K extends string> {
+  definitions?: readonly ColumnDef<K>[];
+  applyLayout?: (state: { id: string; visible: boolean; width: number; sized?: boolean }[]) => void;
   /** Every column id, visible and hidden, in display order. */
   order: readonly K[];
   isVisible: (id: K) => boolean;
@@ -320,6 +325,19 @@ export function useColumnPrefs<K extends string>(
   }
 
   return {
+    definitions: defs,
+    applyLayout(state) {
+      const known = new Set<string>(defaultOrder);
+      const next = state.filter((c) => known.has(c.id));
+      const order = next.map((c) => c.id as K);
+      const hidden = new Set(next.filter((c) => !c.visible).map((c) => c.id as K));
+      const nextWidths = { ...widths };
+      for (const c of next) if (c.sized) nextWidths[c.id as K] = c.width;
+      setOrder(order);
+      setHidden(hidden);
+      setWidths(nextWidths);
+      persist({ order, hidden, widths: nextWidths });
+    },
     order,
     isVisible: (id) => !hidden.has(id),
     widthOf: (id) => widths[id],

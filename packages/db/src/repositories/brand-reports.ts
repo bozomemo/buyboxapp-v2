@@ -44,6 +44,7 @@ import * as postgresSchema from '../schema/postgres.js';
 import * as sqliteSchema from '../schema/sqlite.js';
 import { decodeSortableBigint } from '../sortable-bigint.js';
 import { withDialect } from '../with-dialect.js';
+import { reportBrandWhere } from './tracked-products.js';
 import type { SellerKey } from './competitor-reports.js';
 
 export type { SellerKey };
@@ -71,6 +72,8 @@ export interface BrandReportWindow {
    * everything.)
    */
   readonly watchedBrandIds?: readonly string[];
+  /** Only the operator-facing reports opt in to linked, unassigned cards. */
+  readonly linkedBrandAt?: number;
   /**
    * Sellers to leave out — in practice the brand owner's own store, or an authorised
    * distributor whose presence in every figure would drown the sellers the audit is about.
@@ -118,7 +121,7 @@ function brandScopeClause(p: ProductsTable, window: BrandReportWindow): SQL | un
   if (window.marketplaceCode !== undefined) parts.push(eq(p.marketplaceCode, window.marketplaceCode));
   const brandIds = window.watchedBrandIds;
   if (brandIds !== undefined) {
-    parts.push(brandIds.length === 0 ? sql`1 = 0` : inArray(p.watchedBrandId, [...brandIds]));
+    parts.push(reportBrandWhere(p, brandIds, window.linkedBrandAt));
   }
   return parts.length === 0 ? undefined : and(...parts);
 }

@@ -24,6 +24,7 @@
  */
 
 import { Help } from '@/components/field-help';
+import { NativeTable } from '@/components/native-table/native-table';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { DEFAULT_PAGE_SIZE, Pagination, STICKY_HEAD, TableFrame } from '@/components/table';
@@ -218,7 +219,7 @@ export function BrandListingsClient() {
       <PageHeader
         title="İlanlar"
         breadcrumb={[{ label: 'Marka Denetimi' }, { label: 'İlanlar' }]}
-        help="Stokla eşleştirdiğiniz veya yıldızladığınız kartları gösterir. Fiyat durumu son taramaya aittir."
+        help="Ürünlerinizle eşleştirdiğiniz veya yıldızladığınız kartları gösterir. Fiyat durumu son taramaya aittir."
       />
 
       <Section
@@ -303,24 +304,24 @@ export function BrandListingsClient() {
             }
             reason={
               query.trim() === '' && marketplace === ''
-                ? 'Stok ekranından bir ürüne pazaryeri kartı bağlayın ya da Takip Edilen Ürünler ekranından bir kartı yıldızlayın.'
+                ? 'Ürünler ekranından bir ürüne pazaryeri kartı bağlayın ya da Takip Edilen Ürünler ekranından bir kartı yıldızlayın.'
                 : 'Aramayı ya da pazaryeri filtresini değiştirin.'
             }
           />
         ) : (
           <>
-            <TableFrame>
-              <table className="w-full text-sm">
+            <TableFrame maxHeight="none">
+              <NativeTable gridId="listings-client-1" external>
                 <thead className={STICKY_HEAD}>
                   <tr className="text-left whitespace-nowrap">
-                    <th className="p-2" aria-label="Favori" />
-                    <th className="min-w-56 p-2">Kart</th>
-                    <th className="min-w-48 p-2">Stok ürünü</th>
+                    <th className="p-2" style={{width:82}} aria-label="Favori" />
+                    <th className="min-w-56 p-2" style={{width:224}}>Kart</th>
+                    <th className="min-w-48 p-2" style={{width:192}}>Stok ürünü</th>
                     <th className="p-2">Çarpan<Help label="Çarpan" text="Bir paketteki ürün adedi. Örneğin üçlü paket için 3 girin. Kartın fiyat sınırları bu sayı ile çarpılır." /></th>
                     <th className="min-w-32 p-2">Buybox satıcı</th>
                     <th className="p-2 text-right">Buybox fiyat<Help label="Buybox fiyat" text="Ürün sayfasında sepete eklerken öne çıkan teklifin fiyatı. En düşük fiyattan farklı olabilir." /></th>
                     <th className="p-2 text-right">Birim buybox<Help label="Birim buybox" text="Buybox fiyatının paketteki ürün adedine bölünmüş hâli. Alarm için birim sınır paket adediyle çarpılır." /></th>
-                    <th className="p-2 text-right">PSF<Help label="PSF" text="Tavsiye edilen perakende satış fiyatı. Stokta tek birim için girilir." /></th>
+                    <th className="p-2 text-right">PSF<Help label="PSF" text="Tavsiye edilen perakende satış fiyatı. Ürünün tek birimi için girilir." /></th>
                     <th className="p-2 text-right">Min</th>
                     <th className="p-2 text-right">Üst sınır</th>
                     <th className="p-2">Durum</th>
@@ -478,7 +479,7 @@ export function BrandListingsClient() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </NativeTable>
             </TableFrame>
             <Pagination
               state={{

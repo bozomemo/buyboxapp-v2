@@ -1,3 +1,4 @@
+import { storefrontSource } from './storefront.js';
 /**
  * apps/worker — the long-running job host (doc 07, doc 10 §1). `startWorker()` is the single
  * entry point both `apps/worker`'s own standalone process and `apps/web`'s single-process mode
@@ -464,12 +465,18 @@ async function buildBrandCatalogueSources(
  * the scrape rate is set for a throughput job, and this one runs when a person presses a button.
  */
 async function buildSellerIdentitySources(
+  db: AppDatabase,
   marketplaces: ReadonlySet<MarketplaceCode>,
   browserUserAgent: string,
 ): Promise<SellerIdentitySourceRegistry> {
   const entries: [MarketplaceCode, ISellerIdentitySource][] = [];
+  const publicProfiles = db.dialect === 'postgres' && process.env.BRAND_PUBLIC_PROFILES === '1';
   if (marketplaces.has('trendyol')) {
-    entries.push(['trendyol', new TrendyolSellerIdentitySource({ userAgent: browserUserAgent })]);
+    const original = new TrendyolSellerIdentitySource({ userAgent: browserUserAgent });
+    entries.push(['trendyol', publicProfiles ? storefrontSource(db, 'trendyol', original) : original]);
+  }
+  if (publicProfiles && marketplaces.has('hepsiburada')) {
+    entries.push(['hepsiburada', storefrontSource(db, 'hepsiburada')]);
   }
   return buildSellerIdentitySourceRegistry(entries);
 }
@@ -599,6 +606,7 @@ export async function startWorker(options: StartWorkerOptions = {}): Promise<Wor
     env.SCRAPER_USER_AGENT,
   );
   let sellerIdentitySources = await buildSellerIdentitySources(
+    appDb,
     publicMarketplaces,
     env.SCRAPER_BROWSER_USER_AGENT,
   );
@@ -975,6 +983,7 @@ export async function startWorker(options: StartWorkerOptions = {}): Promise<Wor
       env.SCRAPER_USER_AGENT,
     );
     const nextIdentitySources = await buildSellerIdentitySources(
+      appDb,
       nextPublicMarketplaces,
       env.SCRAPER_BROWSER_USER_AGENT,
     );

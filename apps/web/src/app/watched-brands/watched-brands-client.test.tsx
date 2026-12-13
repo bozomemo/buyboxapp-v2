@@ -206,7 +206,7 @@ describe('adding and sweeping', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Marka veya grup ekle' }));
     fireEvent.change(screen.getByLabelText('Marka adı'), { target: { value: 'Rakip Mama' } });
     fireEvent.change(screen.getByLabelText('Arama terimi'), { target: { value: 'rakipmama' } });
-    fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'rival' } });
+    fireEvent.change(screen.getByLabelText('Tür', { selector: 'select' }), { target: { value: 'rival' } });
     fireEvent.click(screen.getByRole('button', { name: 'Marka Ekle' }));
     await waitFor(() => expect(postedBody()).toMatchObject({ label: 'Rakip Mama', isOwnBrand: false }));
     expect(await screen.findByText(/Rakip Mama eklendi/)).toBeTruthy();

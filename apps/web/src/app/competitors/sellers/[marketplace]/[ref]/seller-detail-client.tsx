@@ -1,13 +1,16 @@
 'use client';
+import { NativeTable } from '@/components/native-table/native-table';
+import { DateFilter } from '@/components/brand-date/date-filter';
+import { recent, bounds, turkeyDate } from '@/components/brand-date/dates';
 
 import Link from 'next/link';
+import { QuickPsfAction } from './quick-psf-action';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import {
   type ColumnDef,
   ColumnMenu,
   Pagination,
-  resizableTableStyle,
   ResizableTh,
   STICKY_HEAD,
   TableFrame,
@@ -22,7 +25,6 @@ import {
   ErrorState,
   LoadingState,
   PageHeader,
-  SegmentedFilter,
   Select,
   StatCard,
   StatusBanner,
@@ -59,9 +61,7 @@ interface SellerListing {
 /**
  * One product of a **watched brand** this seller was seen on — the brand-audit half.
  *
- * No "bizim fiyatımız" column and there never will be: we may not sell this product at all, and
- * that is the normal case on a brand-owner install. What replaces it is `avgDeviationPct`, how
- * far below the rest of the page this seller sat, which is the figure the audit is about.
+ * The seller's period average is compared with the linked stock product's pack-adjusted PSF.
  */
 interface SellerTrackedProduct {
   trackedProductId: string;
@@ -71,8 +71,13 @@ interface SellerTrackedProduct {
   observationCount: number;
   buyboxCount: number;
   cheapestCount: number;
-  avgDeviationPct: number | null;
-  comparedCount: number;
+  brandProductId: string | null;
+  sellerMean: string | null;
+  cardPsf: string | null;
+  difference: string | null;
+  psfDeviationPct: number | null;
+  buyboxMean: string | null;
+  buyboxDeviationPct: number | null;
   minPrice: string | null;
   maxPrice: string | null;
   firstSeenAt: number;
@@ -105,6 +110,7 @@ interface Detail {
     resolvedAt: number;
   } | null;
   groupMembers: { marketplaceCode: string; sellerRef: string }[];
+  automaticStores?: { marketplaceCode: string; sellerRef: string; sellerName: string | null }[];
   listings: SellerListing[];
   trackedProducts: SellerTrackedProduct[];
   trackedTruncated: boolean;
@@ -117,9 +123,6 @@ interface GroupOption {
   displayName: string;
 }
 
-function daysAgo(n: number): number {
-  return Date.now() - n * 24 * 60 * 60 * 1000;
-}
 
 /** Stable identity for "the detail has not arrived yet". */
 const NO_LISTINGS: never[] = [];
@@ -196,6 +199,7 @@ type TrackedColumnId =
   | 'productLabel'
   | 'priceRange'
   | 'deviation'
+  | 'buyboxDeviation'
   | 'observationCount'
   | 'buyboxCount'
   | 'cheapestCount'
@@ -206,6 +210,7 @@ const TRACKED_COLUMN_DEFS: ColumnDef<TrackedColumnId>[] = [
   { id: 'productLabel', label: 'Ürün', defaultWidth: 300 },
   { id: 'priceRange', label: 'Onun fiyat aralığı', defaultWidth: 160 },
   { id: 'deviation', label: 'Piyasa sapması', defaultWidth: 130 },
+  { id: 'buyboxDeviation', label: 'Buybox sapması', defaultWidth: 140 },
   { id: 'observationCount', label: 'Teklif', defaultWidth: 80 },
   { id: 'buyboxCount', label: 'Buybox', defaultWidth: 110 },
   { id: 'cheapestCount', label: 'En ucuz', defaultWidth: 110 },
@@ -216,12 +221,13 @@ const TRACKED_COLUMN_DEFS: ColumnDef<TrackedColumnId>[] = [
 const TRACKED_RIGHT_ALIGNED = new Set<TrackedColumnId>([
   'priceRange',
   'deviation',
+  'buyboxDeviation',
   'observationCount',
   'buyboxCount',
   'cheapestCount',
 ]);
 
-function renderTrackedCell(id: TrackedColumnId, t: SellerTrackedProduct): React.ReactNode {
+function renderTrackedCell(id: TrackedColumnId, t: SellerTrackedProduct, reload: () => void): React.ReactNode {
   switch (id) {
     case 'productLabel':
       return (
@@ -230,28 +236,30 @@ function renderTrackedCell(id: TrackedColumnId, t: SellerTrackedProduct): React.
           href={`/tracked-products/${t.trackedProductId}`}
         >
           {t.productLabel}
+          <span className="block text-xs text-(--color-muted)">{labelOf(MARKETPLACE_LABELS, t.marketplaceCode)}</span>
         </Link>
       );
     case 'priceRange':
       return t.minPrice === null
         ? '—'
         : formatMoneyRange(BigInt(t.minPrice), t.maxPrice === null ? null : BigInt(t.maxPrice));
+    case 'buyboxDeviation':
+      if (t.buyboxDeviationPct == null || t.buyboxMean == null || t.sellerMean == null) return '—';
+      return (
+        <span className="tabular-nums" title={`Satıcı ortalaması: ${formatMoney(BigInt(t.sellerMean))} · Buybox ortalaması: ${formatMoney(BigInt(t.buyboxMean))}`}>
+          {formatPercent(t.buyboxDeviationPct)}
+        </span>
+      );
     case 'deviation':
-      // Only ever coloured *below* the market. A seller consistently above it is not a finding,
-      // and colouring both directions trains the operator to ignore the colour that matters.
-      if (t.avgDeviationPct === null) {
-        return (
-          <span className="text-(--color-muted)" title="Bu dönemde karşılaştırılabilir bakış yok">
-            —
-          </span>
-        );
-      }
+      if (!t.brandProductId || !t.cardPsf) return <QuickPsfAction trackedId={t.trackedProductId} stockId={t.brandProductId} label={t.productLabel} onSaved={reload} />;
+      if (t.psfDeviationPct === null || t.difference === null || t.sellerMean === null) return '—';
       return (
         <span
-          className={`tabular-nums${t.avgDeviationPct <= DEVIATION_ALERT_PCT ? ' font-medium text-(--color-warning)' : ''}`}
-          title={`${formatNumber(t.comparedCount)} bakış üzerinden`}
+          className={`tabular-nums${t.psfDeviationPct <= DEVIATION_ALERT_PCT ? ' font-medium text-(--color-warning)' : ''}`}
+          title={`Satıcı ortalaması: ${formatMoney(BigInt(t.sellerMean))} · Kart PSF: ${formatMoney(BigInt(t.cardPsf))}`}
         >
-          {formatPercent(t.avgDeviationPct)}
+          {formatPercent(t.psfDeviationPct)}
+          <small className="block">{formatMoney(BigInt(t.difference))}</small>
         </span>
       );
     case 'observationCount':
@@ -292,17 +300,12 @@ export function SellerDetailClient({ marketplace, sellerRef }: { marketplace: st
   // Seeded from the link, then owned by the controls below — the same one-way rule
   // `/tracked-products` follows. A finding link carries the window and the brand it is about, so
   // the operator lands on the rows the alert named rather than on the seller's whole footprint.
-  const [sinceMs, setSinceMs] = useState(() => {
-    const raw = Number(searchParams.get('sinceMs'));
-    return Number.isFinite(raw) && raw > 0 ? raw : daysAgo(30);
+  const [range,setRange]=useState(()=>{
+    const since=Number(searchParams.get('sinceMs')), until=Number(searchParams.get('untilMs'));
+    const fallback=recent();
+    return {from:since>0 && Number.isFinite(since)?turkeyDate(since):fallback.from,to:until>0 && Number.isFinite(until)?turkeyDate(until):fallback.to};
   });
-  // Which period button is pressed. Kept apart from `sinceMs` because an option value computed
-  // from `daysAgo()` never equals the stored instant again once the clock moves (the redesign
-  // phase-2 bug). A window seeded from a finding link is none of the three, so none is pressed.
-  const [periodDays, setPeriodDays] = useState(() => {
-    const raw = Number(searchParams.get('sinceMs'));
-    return Number.isFinite(raw) && raw > 0 ? '' : '30';
-  });
+  const {sinceMs,untilMs}=bounds(range);
   const [watchedBrandId, setWatchedBrandId] = useState(() => searchParams.get('watchedBrandId') ?? '');
   const [detail, setDetail] = useState<Detail | null>(null);
   const [groups, setGroups] = useState<GroupOption[]>([]);
@@ -312,16 +315,16 @@ export function SellerDetailClient({ marketplace, sellerRef }: { marketplace: st
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [newGroupName, setNewGroupName] = useState('');
-  const paged = usePagedRows(detail?.listings ?? NO_LISTINGS, { resetKey: String(sinceMs) });
+  const paged = usePagedRows(detail?.listings ?? NO_LISTINGS, { resetKey: String(sinceMs)+String(untilMs) });
   const columns = useColumnPrefs('competitor-seller-detail-columns-v1', COLUMN_DEFS);
   const trackedPaged = usePagedRows(detail?.trackedProducts ?? NO_TRACKED, {
-    resetKey: `${sinceMs}|${watchedBrandId}`,
+    resetKey: `${sinceMs}|${untilMs}|${watchedBrandId}`,
   });
   const trackedColumns = useColumnPrefs('competitor-seller-detail-tracked-columns-v1', TRACKED_COLUMN_DEFS);
 
   const load = useCallback(() => {
     setError(null);
-    const params = new URLSearchParams({ sinceMs: String(sinceMs) });
+    const params = new URLSearchParams({ sinceMs: String(sinceMs), untilMs:String(untilMs) });
     if (watchedBrandId) params.set('watchedBrandId', watchedBrandId);
     fetch(`/api/competitors/sellers/${marketplace}/${encodeURIComponent(sellerRef)}?${params}`)
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error('Satıcı yüklenemedi.'))))
@@ -331,7 +334,7 @@ export function SellerDetailClient({ marketplace, sellerRef }: { marketplace: st
       .then((res) => (res.ok ? res.json() : undefined))
       .then((data: { groups: GroupOption[] } | undefined) => data && setGroups(data.groups))
       .catch(() => undefined);
-  }, [marketplace, sellerRef, sinceMs, watchedBrandId]);
+  }, [marketplace, sellerRef, untilMs,sinceMs, watchedBrandId]);
 
   useEffect(load, [load]);
 
@@ -415,10 +418,30 @@ export function SellerDetailClient({ marketplace, sellerRef }: { marketplace: st
         description={
           <>
           {labelOf(MARKETPLACE_LABELS, detail.seller.marketplaceCode)} · {detail.seller.sellerRef}
+          {!!detail.automaticStores?.length && (
+            <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+              <span>Otomatik eşleşen mağazalar</span>
+              {detail.automaticStores.map((store) => {
+                const current = store.marketplaceCode === marketplace && store.sellerRef === sellerRef;
+                const params = new URLSearchParams({ sinceMs: String(sinceMs), untilMs: String(untilMs) });
+                if (watchedBrandId) params.set('watchedBrandId', watchedBrandId);
+                const key = store.marketplaceCode + '::' + store.sellerRef;
+                const caption = labelOf(MARKETPLACE_LABELS, store.marketplaceCode) + ' · ' + (store.sellerName || store.sellerRef);
+                return current ? (
+                  <strong key={key}>{caption}</strong>
+                ) : (
+                  <Link key={key} className="text-(--color-accent) hover:underline"
+                    href={'/competitors/sellers/' + encodeURIComponent(store.marketplaceCode) + '/' + encodeURIComponent(store.sellerRef) + '?' + params}>
+                    {caption}
+                  </Link>
+                );
+              })}
+            </span>
+          )}
           {detail.group && (
             <>
               {' '}
-              · Grup: <strong>{detail.group.displayName}</strong> ({detail.groupMembers.length} pazaryeri
+              · Firma: <strong>{detail.group.displayName}</strong> ({detail.groupMembers.length} pazaryeri
               kimliği)
             </>
           )}
@@ -437,19 +460,7 @@ export function SellerDetailClient({ marketplace, sellerRef }: { marketplace: st
             )}
             <div className="text-sm">
               <span className="mb-1 block text-(--color-muted)">Dönem</span>
-              <SegmentedFilter
-                label="Dönem"
-                value={periodDays}
-                onChange={(v) => {
-                  setPeriodDays(v);
-                  setSinceMs(daysAgo(Number(v)));
-                }}
-                options={[
-                  { value: '7', label: 'Son 7 gün' },
-                  { value: '30', label: 'Son 30 gün' },
-                  { value: '90', label: 'Son 90 gün' },
-                ]}
-              />
+              <DateFilter range={range} onChange={setRange}/>
             </div>
           </div>
         }
@@ -518,14 +529,14 @@ export function SellerDetailClient({ marketplace, sellerRef }: { marketplace: st
         {!detail.seller.isKnown ? (
           <p className="mt-3 rounded border border-(--color-warning-border) bg-(--color-warning-bg) p-3 text-sm">
             Bu satıcı henüz kalıcı olarak kaydedilmemiş — aşağıdaki rakamlar geçmiş tekliflerden geliyor. Bir
-            tarama çalıştıktan sonra gruplama ve not ekleyebilirsiniz.
+            tarama çalıştıktan sonra bu hesabı bir firmaya bağlayabilirsiniz.
           </p>
         ) : (
           // Review 2026-11-25 O8: closed to a role that cannot write it, rather than failing on submit.
           <PermissionFieldset permission="catalogue.manage">
           <div className="mt-3 flex flex-wrap items-end gap-3">
             <label className="text-sm">
-              <span className="mb-1 block text-(--color-muted)">Grup</span>
+              <span className="mb-1 block text-(--color-muted)">Bağlı olduğu firma</span>
               <Select
                 disabled={busy}
                 value={detail.group?.id ?? ''}
@@ -538,15 +549,15 @@ export function SellerDetailClient({ marketplace, sellerRef }: { marketplace: st
                   })
                 }
                 options={[
-                  { value: '', label: '— gruplanmamış —' },
+                  { value: '', label: '— firma seçilmedi —' },
                   ...groups.map((g) => ({ value: g.id, label: g.displayName })),
                 ]}
               />
             </label>
             <label className="text-sm">
-              <span className="mb-1 block text-(--color-muted)">Yeni grup oluştur</span>
+              <span className="mb-1 block text-(--color-muted)">Yeni firma adı</span>
               <TextInput
-                placeholder="ör. Olympus Grup"
+                placeholder="ör. PETNOSSA"
                 value={newGroupName}
                 onChange={(e) => setNewGroupName(e.target.value)}
               />
@@ -626,8 +637,8 @@ export function SellerDetailClient({ marketplace, sellerRef }: { marketplace: st
             </Button>
           </div>
 
-          <TableFrame>
-            <table className="text-sm" style={resizableTableStyle(COLUMN_DEFS, columns)}>
+          <TableFrame maxHeight="none">
+            <NativeTable gridId="seller-detail-client-1" pagination={paged}>
               <thead className={`${STICKY_HEAD} text-left`}>
                 <tr>
                   {COLUMN_DEFS.filter((d) => columns.isVisible(d.id)).map((d) => (
@@ -638,7 +649,7 @@ export function SellerDetailClient({ marketplace, sellerRef }: { marketplace: st
                 </tr>
               </thead>
               <tbody>
-                {paged.rows.map((l) => (
+                {paged.allRows.map((l) => (
                   <tr key={l.listingId} className="border-t border-(--color-border)">
                     {COLUMN_DEFS.filter((d) => columns.isVisible(d.id)).map((d) => (
                       <td key={d.id} className={`px-3 py-2 ${RIGHT_ALIGNED.has(d.id) ? 'text-right' : ''}`}>
@@ -666,7 +677,7 @@ export function SellerDetailClient({ marketplace, sellerRef }: { marketplace: st
                   </tr>
                 )}
               </tbody>
-            </table>
+            </NativeTable>
           </TableFrame>
 
           <Pagination state={paged} label="ürün" />
@@ -733,8 +744,11 @@ export function SellerDetailClient({ marketplace, sellerRef }: { marketplace: st
                   Pazaryeri: t.marketplaceCode,
                   'Min Fiyat': kurusToDecimal(t.minPrice),
                   'Max Fiyat': kurusToDecimal(t.maxPrice),
-                  'Piyasa Sapması %': t.avgDeviationPct === null ? '' : t.avgDeviationPct.toFixed(1),
-                  'Karşılaştırılan Bakış': t.comparedCount,
+                  'Piyasa Sapması %': t.psfDeviationPct?.toFixed(1) ?? '',
+                  'Buybox Sapması %': t.buyboxDeviationPct?.toFixed(1) ?? '',
+                  'PSF Farkı (TL)': t.difference == null ? '' : kurusToDecimal(BigInt(t.difference)),
+                  'Kart PSF (TL)': kurusToDecimal(t.cardPsf),
+                  'Satıcı Ortalaması (TL)': kurusToDecimal(t.sellerMean),
                   Teklif: t.observationCount,
                   Buybox: t.buyboxCount,
                   'En Ucuz': t.cheapestCount,
@@ -748,8 +762,8 @@ export function SellerDetailClient({ marketplace, sellerRef }: { marketplace: st
           </Button>
         </div>
 
-        <TableFrame>
-          <table className="text-sm" style={resizableTableStyle(TRACKED_COLUMN_DEFS, trackedColumns)}>
+        <TableFrame maxHeight="none">
+          <NativeTable gridId="seller-detail-client-2" pagination={trackedPaged}>
             <thead className={`${STICKY_HEAD} text-left`}>
               <tr>
                 {trackedVisible.map((d) => (
@@ -760,14 +774,14 @@ export function SellerDetailClient({ marketplace, sellerRef }: { marketplace: st
               </tr>
             </thead>
             <tbody>
-              {trackedPaged.rows.map((t) => (
+              {trackedPaged.allRows.map((t) => (
                 <tr key={t.trackedProductId} className="border-t border-(--color-border)">
                   {trackedVisible.map((d) => (
                     <td
                       key={d.id}
                       className={`px-3 py-2 ${TRACKED_RIGHT_ALIGNED.has(d.id) ? 'text-right' : ''}`}
                     >
-                      {renderTrackedCell(d.id, t)}
+                      {renderTrackedCell(d.id, t, load)}
                     </td>
                   ))}
                 </tr>
@@ -791,7 +805,7 @@ export function SellerDetailClient({ marketplace, sellerRef }: { marketplace: st
                 </tr>
               )}
             </tbody>
-          </table>
+          </NativeTable>
         </TableFrame>
 
         <Pagination state={trackedPaged} label="ürün" />

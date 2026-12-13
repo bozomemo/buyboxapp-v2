@@ -5,7 +5,7 @@ import { argv } from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 const localMarkers =
-  /pg-local-worker-status|buybox-pg-local|brand-dev-(?:entry|fonts|plex)|LOCAL_GMAIL_TEST|gmail-test-smtp|\/api\/settings\/notifications\/gmail-test|trendyol-read:\d+|(?:localhost|127\.0\.0\.1):311[01]\b|BUYBOX_LOCAL_|AG_GRID_LICENSE_KEY|ag-grid-enterprise/i;
+  /pg-local-worker-status|buybox-pg-local|brand-dev-(?:entry|fonts|plex)|LOCAL_GMAIL_TEST|gmail-test-smtp|\/api\/settings\/notifications\/gmail-test|BRAND_PUBLIC_PROXY|trendyol-read:\d+|(?:localhost|127\.0\.0\.1):311[01]\b|BUYBOX_LOCAL_|AG_GRID_LICENSE_KEY|ag-grid-enterprise/i;
 const privateFile =
   /^(?:\.env(?:\..*)?|.*\.(?:dump|backup|pfx|p12|key|pem|sqlite3?|db|db-wal|db-shm)|secrets\.enc\.json|ag-grid\.env|localadmin\.xml)$/i;
 

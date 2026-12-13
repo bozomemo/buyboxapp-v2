@@ -26,7 +26,7 @@ Fiyat olarak kupon sonrası fiyat kullanılır; kart kupon vermiyorsa liste fiya
 - Buybox aralık dışında satan **başka bir satıcıya** geçerse eski ihlal kapanır, yeni satıcı için yenisi açılır ve bildirilir.
 - **Başarısız bir bakış hiçbir şeyi değiştirmez.** Okunamayan sayfa fiyat hakkında bir şey söylemez.
 
-PSF, Min veya Max'ı değiştirirseniz yeni sınır kartın bir sonraki başarılı bakışında uygulanır. Aralığın nasıl tanımlandığı için bkz. [Marka Stok](/rehber/brand-products#fiyatlar-birim-basinadir).
+PSF, Min veya Max'ı değiştirirseniz yeni sınır kartın bir sonraki başarılı bakışında uygulanır. Aralığın nasıl tanımlandığı için bkz. [Ürünler](/rehber/brand-products#fiyatlar-birim-basinadir).
 
 ## Güncel olmayan veri uyarısı
 
@@ -38,7 +38,7 @@ Bu kutu görünürken alarm olmaması "sorun yok" anlamına gelmez; "bakmadık" 
 
 İhlaller ürüne göre gruplanır. Grup başlığında ürün adı (tıklayınca ürün sayfası açılır) ve ihlal sayısı yazar. **Excel'e Aktar** açık ihlalleri dosya olarak indirir; dosyadaki **Neden** sütunu **Raf fiyatı** ya da **Yalnız kupon** yazar.
 
-Açık ihlal yoksa tablonun yerinde nedeni yazar: veri güncel değilse bunun "sorun yok" anlamına gelmediği, hiç kart bağlanmamışsa Stok ekranına gitmeniz, bağlı kartların hepsi duraklatılmışsa duraklatılmış karta bakılmadığı söylenir.
+Açık ihlal yoksa tablonun yerinde nedeni yazar: veri güncel değilse bunun "sorun yok" anlamına gelmediği, hiç kart bağlanmamışsa Ürünler ekranına gitmeniz, bağlı kartların hepsi duraklatılmışsa duraklatılmış karta bakılmadığı söylenir.
 
 Yalnız kuponla oluşan bir ihlal varsa tablonun üstünde **Tümü**, **Raf fiyatı** ve **Yalnız kupon** düğmeleri çıkar. Düğmeye basınca tablo yalnız o türü gösterir.
 

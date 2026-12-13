@@ -134,7 +134,7 @@ const NAV_GROUPS: {
     title: 'Marka Denetimi',
     module: 'brand',
     items: [
-      { href: '/brand/products', label: 'Stok', icon: Package },
+      { href: '/brand/products', label: 'Ürünler', icon: Package },
       { href: '/brand/listings', label: 'İlanlar', icon: Tags },
       { href: '/brand/alerts', label: 'Alarmlar', icon: Bell },
       { href: '/brand/unmatched', label: 'Eşleşmemiş Kartlar', icon: Inbox },

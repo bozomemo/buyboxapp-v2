@@ -29,7 +29,7 @@ routes:
 Bu açılır bölüm, bulgu olmamasının ne anlama geldiğini söyler. Örneğin:
 
 - **Yetkili satıcı listesi tanımlı değil**: bu durumda **Yetkili listesinde yok** bulgusu hiç üretilmez. Liste olmaması herkesin yetkisiz olduğu anlamına gelmez. Listeyi [Satıcı Politikası](/rehber/seller-policy) ekranından girin.
-- **Tavsiye edilen satış fiyatı girilmemiş** ya da **Tavsiye fiyat kapsamı: … / … ürün**: **Tavsiye fiyatın altında** bulgusu yalnızca bir ürününüze bağlı ve PSF'si olan kartlar için üretilir. PSF'yi [Marka Stok](/rehber/brand-products) ekranında girer, kartları orada ürünlere bağlarsınız.
+- **Tavsiye edilen satış fiyatı girilmemiş** ya da **Tavsiye fiyat kapsamı: … / … ürün**: **Tavsiye fiyatın altında** bulgusu yalnızca bir ürününüze bağlı ve PSF'si olan kartlar için üretilir. PSF'yi [Ürünler](/rehber/brand-products) ekranında girer, kartları orada ürünlere bağlarsınız.
 - **Bildirim yapılandırılmamış**: bulgular hesaplanır ve saklanır ama kimseye iletilmez. Bildirim kurulumu için kurulumu yapan kişiye başvurun.
 - Liste sınıra dayandığında kesildiğini söyleyen uyarılar. Gösterilenler en derin sapanlardır; ilgili eşiği yükseltmek listeyi daraltır.
 
@@ -90,7 +90,7 @@ Hiç bulgu çıkmıyorsa _Bu dönemde ve bu eşiklerle bulgu yok._ yazar ve **E�
 ## Sık sorulanlar
 
 **"Tavsiye fiyatın altında" bulgusu hiç çıkmıyor.**
-Kartlarınız PSF'si olan bir ürüne bağlı olmayabilir. **Kapsam ve bildirim notları** bölümündeki kapsam sayısına bakın ve [Marka Stok](/rehber/brand-products) ekranında kartları ürünlere bağlayın.
+Kartlarınız PSF'si olan bir ürüne bağlı olmayabilir. **Kapsam ve bildirim notları** bölümündeki kapsam sayısına bakın ve [Ürünler](/rehber/brand-products) ekranında kartları ürünlere bağlayın.
 
 **"Yetkili listesinde yok" bulgusu görünmüyor.**
 Bu bulgu yalnızca seçili marka için bir yetkili satıcı listesi girildiyse üretilir. [Satıcı Politikası](/rehber/seller-policy) ekranından girin.

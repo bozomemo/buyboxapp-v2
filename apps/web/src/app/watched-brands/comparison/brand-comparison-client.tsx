@@ -1,10 +1,13 @@
 'use client';
+import { NativeTable } from '@/components/native-table/native-table';
+import { DateFilter } from '@/components/brand-date/date-filter';
+import { recent, bounds } from '@/components/brand-date/dates';
 
 import { Help } from '@/components/field-help';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Check } from '@/components/icon';
-import { Button, ErrorState, LoadingState, PageHeader, Section, SegmentedFilter } from '@/components/ui';
+import { Button, ErrorState, LoadingState, PageHeader, Section } from '@/components/ui';
 import { PriceChart } from '@/components/price-chart';
 import { STICKY_HEAD, TableFrame } from '@/components/table';
 import { alignBrandSeries, COMPARISON_COLORS } from '@/lib/brand-comparison';
@@ -55,9 +58,6 @@ interface Report {
   hasCompetitorBrand: boolean;
 }
 
-function daysAgo(n: number): number {
-  return Date.now() - n * 24 * 60 * 60 * 1000;
-}
 
 
 /** A daily bucket is a UTC day (`brandDailyTrend`), so it is named in UTC — never shifted a day. */
@@ -67,11 +67,8 @@ function formatBucketDay(dayMs: number): string {
 }
 
 export function BrandComparisonClient() {
-  // The period is held as its day count, not as the computed start: `daysAgo` reads the clock, so
-  // an option value computed again on the next render never equals the stored start, and the
-  // filter showed no selection at all (review 2026-11-03). `sinceMs` is computed once, on choice.
-  const [periodDays, setPeriodDays] = useState('30');
-  const [sinceMs, setSinceMs] = useState(() => daysAgo(30));
+  const [range,setRange]=useState(()=>recent());
+  const {sinceMs,untilMs}=bounds(range);
   const [selected, setSelected] = useState<string[]>([]);
   const [report, setReport] = useState<Report | null>(null);
   const [loading, setLoading] = useState(false);
@@ -80,14 +77,14 @@ export function BrandComparisonClient() {
   const load = useCallback(() => {
     setLoading(true);
     setError(null);
-    const params = new URLSearchParams({ sinceMs: String(sinceMs) });
+    const params = new URLSearchParams({ sinceMs: String(sinceMs), untilMs:String(untilMs) });
     for (const id of selected) params.append('watchedBrandId', id);
     fetch(`/api/brand-reports/comparison?${params}`)
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error('Karşılaştırma yüklenemedi.'))))
       .then((data: Report) => setReport(data))
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false));
-  }, [sinceMs, selected]);
+  }, [untilMs,sinceMs, selected]);
 
   useEffect(load, [load]);
 
@@ -105,19 +102,7 @@ export function BrandComparisonClient() {
       <div className="flex flex-wrap items-end gap-3 rounded-xl border border-(--color-border) bg-(--color-surface) p-4 text-sm shadow-(--shadow-card)">
         <div className="flex flex-col gap-1 text-xs">
           Dönem
-          <SegmentedFilter
-            label="Dönem"
-            value={periodDays}
-            onChange={(v) => {
-              setPeriodDays(v);
-              setSinceMs(daysAgo(Number(v)));
-            }}
-            options={[
-              { value: '7', label: 'Son 7 gün' },
-              { value: '30', label: 'Son 30 gün' },
-              { value: '90', label: 'Son 90 gün' },
-            ]}
-          />
+          <DateFilter range={range} onChange={setRange}/>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {(report?.brands ?? []).map((brand) => {
@@ -202,7 +187,7 @@ export function BrandComparisonClient() {
         </div>
       )}
 
-      <Section
+      {report && <Section
         id="comparison-summary"
         title="Dönem özeti"
         action={
@@ -229,16 +214,16 @@ export function BrandComparisonClient() {
           </Button>
         }
       >
-        <TableFrame maxHeight="50vh">
-          <table className="w-full text-sm">
+        <TableFrame maxHeight="none">
+          <NativeTable gridId="brand-comparison-client-1">
             <thead className={`${STICKY_HEAD} text-left text-xs uppercase text-(--color-muted)`}>
               <tr>
-                <th className="px-2 py-1">Marka</th>
+                <th className="px-2 py-1" style={{ width: 147 }}>Marka</th>
                 <th className="px-2 py-1">Tür</th>
-                <th className="px-2 py-1" aria-label="Ort. fiyat (tüm ürünler)">Ort. fiyat (tüm ürünler)<Help label="Ortalama fiyat" text="Markanın farklı gramaj ve paketlerdeki ürünlerini de kapsar." /></th>
-                <th className="px-2 py-1">Endeks<Help label="Endeks" text="Referans marka 100 kabul edilir. Bunun altındaki değerler daha düşük ortalama fiyatı gösterir." /></th>
-                <th className="px-2 py-1">Veri günü</th>
-                <th className="px-2 py-1">Son gün</th>
+                <th className="px-2 py-1" data-kind="number" aria-label="Ort. fiyat (tüm ürünler)">Ort. fiyat (tüm ürünler)<Help label="Ortalama fiyat" text="Markanın farklı gramaj ve paketlerdeki ürünlerini de kapsar." /></th>
+                <th className="px-2 py-1" data-kind="number">Endeks<Help label="Endeks" text="Referans marka 100 kabul edilir. Bunun altındaki değerler daha düşük ortalama fiyatı gösterir." /></th>
+                <th className="px-2 py-1" data-kind="number">Veri günü</th>
+                <th className="px-2 py-1" data-kind="date">Son gün</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-(--color-border)">
@@ -257,18 +242,18 @@ export function BrandComparisonClient() {
                     <td className="px-2 py-1 text-xs text-(--color-muted)">
                       {s.isOwnBrand ? 'bizim' : 'rakip'}
                     </td>
-                    <td className="px-2 py-1">
+                    <td className="px-2 py-1" data-value={s.windowAvgPrice ? Number(s.windowAvgPrice)/100 : ""}>
                       {formatMoney(s.windowAvgPrice ? BigInt(s.windowAvgPrice) : null)}
                     </td>
-                    <td className="px-2 py-1 tabular-nums">
+                    <td className="px-2 py-1 tabular-nums" data-value={indexByBrand.get(s.id) ?? ""}>
                       {indexByBrand.has(s.id) ? formatPercent(indexByBrand.get(s.id)!) : '—'}
                     </td>
                     {/* Kaç günün verisi var — ortalamanın ne kadar üstüne bastığını söyler.
                         İki günlük veriden çıkan bir endeks, otuz günlükle aynı görünmemeli. */}
-                    <td className="px-2 py-1 tabular-nums">{formatNumber(s.points.length)}</td>
+                    <td className="px-2 py-1 tabular-nums" data-value={s.points.length}>{formatNumber(s.points.length)}</td>
                     {/* A day, shown as a day (review 2026-11-25 Y11): the bucket starts at UTC
                         midnight, and "23sa önce" from its start read as stale data. */}
-                    <td className="px-2 py-1">{last ? formatBucketDay(last.dayMs) : '—'}</td>
+                    <td className="px-2 py-1" data-value={last?.dayMs ?? ""}>{last ? formatBucketDay(last.dayMs) : '—'}</td>
                   </tr>
                 );
               })}
@@ -281,9 +266,9 @@ export function BrandComparisonClient() {
                 </tr>
               )}
             </tbody>
-          </table>
+          </NativeTable>
         </TableFrame>
-      </Section>
+      </Section>}
     </div>
   );
 }

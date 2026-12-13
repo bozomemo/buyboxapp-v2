@@ -1,4 +1,5 @@
 'use client';
+import { NativeTable } from '@/components/native-table/native-table';
 
 import { Help } from '@/components/field-help';
 import type { Overview } from '@/lib/server/overview';
@@ -119,7 +120,7 @@ export function Comparison({
         </div>
       </header>
       <div className={css.tableWrap}>
-        <table className={css.table}>
+        <NativeTable gridId="comparison-table-1" className={css.table}>
           <thead>
             <tr>
               {[
@@ -216,7 +217,7 @@ export function Comparison({
               );
             })}
           </tbody>
-        </table>
+        </NativeTable>
       </div>
     </section>
   );

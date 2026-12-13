@@ -20,15 +20,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The bundled runtime is whatever `node` is on PATH here, so this pin is also the
-      # version customers run. Changing it changes the ABI the native modules are built for.
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install dependencies (builds native modules for this ABI)
-        run: npm ci
+      # release.ps1 installs the pinned Node runtime and dependencies from the lockfile.
+      # Use the Windows runner's PostgreSQL binaries instead of a Linux Docker service.
+      - name: Start a disposable PostgreSQL cluster
+        shell: pwsh
+        run: |
+          $bin = Get-ChildItem "$env:ProgramFiles\PostgreSQL\*\bin\initdb.exe" |
+            Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty DirectoryName
+          if (!$bin) { throw 'PostgreSQL binaries are missing on the Windows runner' }
+          $data = Join-Path $env:RUNNER_TEMP 'buybox-db'
+          $pw = [guid]::NewGuid().ToString('N')
+          Write-Output "::add-mask::$pw"
+          $file = Join-Path $env:RUNNER_TEMP 'pg-pass'
+          Set-Content $file $pw -Encoding ascii
+          & "$bin\initdb.exe" -D $data -U postgres -A scram-sha-256 --pwfile=$file -E UTF8 --locale=C
+          if ($LASTEXITCODE) { throw 'initdb failed' }
+          & "$bin\pg_ctl.exe" -D $data -l "$env:RUNNER_TEMP\pg.log" -o '-h 127.0.0.1 -p 55432' -w start
+          if ($LASTEXITCODE) { throw 'PostgreSQL did not start' }
+          "POSTGRES_ADMIN_URL=postgres://postgres:$pw@127.0.0.1:55432/postgres" >> $env:GITHUB_ENV
 
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
@@ -45,15 +54,21 @@ jobs:
 
       - name: Build package
         shell: pwsh
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          $args = @('-ExecutionPolicy','Bypass','-File','installer\build-package.ps1')
-          if ('${{ inputs.version }}') { $args += @('-Version','${{ inputs.version }}') }
-          powershell @args
+          $version = $env:INPUT_VERSION
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { $version = $env:GITHUB_REF_NAME -replace '^v', '' }
+          if (!$version) { $version = (Get-Content package.json -Raw | ConvertFrom-Json).version }
+          if ($version -notmatch '^\d+\.\d+\.\d+) { throw 'Invalid version' }
+          $env:BUYBOX_BUILD_ROOT = Join-Path $env:RUNNER_TEMP 'BuyBoxBuild'
+          powershell -NoProfile -ExecutionPolicy Bypass -File installer\build-package.ps1 -Version $version -Ref $env:GITHUB_SHA
+          if ($LASTEXITCODE) { throw 'Installer build failed' }
 
       - uses: actions/upload-artifact@v4
         with:
           name: buybox-installer
           path: |
-            installer/out/*.exe
-            installer/out/*.sha256
+            ${{ runner.temp }}/BuyBoxBuild/out/*/BuyBoxSetup-*.exe
+            ${{ runner.temp }}/BuyBoxBuild/out/*/BuyBoxSetup-*.exe.sha256
           if-no-files-found: error

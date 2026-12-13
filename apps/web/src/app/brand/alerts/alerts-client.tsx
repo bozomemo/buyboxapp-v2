@@ -17,6 +17,7 @@
  */
 
 import { Help } from '@/components/field-help';
+import { NativeTable } from '@/components/native-table/native-table';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { STICKY_HEAD, TableFrame } from '@/components/table';
@@ -367,7 +368,7 @@ export function BrandAlertsClient() {
                 : data.staleness.length === 0 && (data.linkedCardCount ?? 0) > 0
                   ? 'Bağlı kartlarınızın hepsi duraklatılmış; duraklatılmış karta bakılmaz. Takip Edilen Ürünler ekranından sürdürebilirsiniz.'
                   : data.staleness.length === 0
-                  ? 'Henüz hiçbir ürününüze pazaryeri kartı bağlanmamış. Stok ekranından bağlayabilirsiniz.'
+                  ? 'Henüz hiçbir ürününüze pazaryeri kartı bağlanmamış. Ürünler ekranından bağlayabilirsiniz.'
                   : 'Bağlı kartların hiçbirinde buybox satıcısı bandın dışında değil.'
             }
           />
@@ -395,8 +396,8 @@ export function BrandAlertsClient() {
                 ))}
               </div>
             )}
-            <TableFrame>
-              <table className="w-full text-sm">
+            <TableFrame maxHeight="none">
+              <NativeTable gridId="alerts-client-1" grouped>
                 <thead className={STICKY_HEAD}>
                   <tr className="text-left">
                     <th className="p-2">Kart</th>
@@ -444,7 +445,7 @@ export function BrandAlertsClient() {
                     ))}
                   </tbody>
                 ))}
-              </table>
+              </NativeTable>
             </TableFrame>
           </>
         )}
@@ -462,8 +463,8 @@ export function BrandAlertsClient() {
             }
           />
         ) : (
-          <TableFrame>
-            <table className="w-full text-sm">
+          <TableFrame maxHeight="none">
+            <NativeTable gridId="alerts-client-2">
               <thead className={STICKY_HEAD}>
                 <tr className="text-left">
                   <th className="p-2">Stok ürünü</th>
@@ -497,7 +498,7 @@ export function BrandAlertsClient() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </NativeTable>
           </TableFrame>
         )}
       </Section>
@@ -522,8 +523,8 @@ export function BrandAlertsClient() {
         {data.resolved.length === 0 ? (
           <EmptyState message="Bu dönemde kapanan ihlal yok." />
         ) : (
-          <TableFrame>
-            <table className="w-full text-sm">
+          <TableFrame maxHeight="none">
+            <NativeTable gridId="alerts-client-3">
               <thead className={STICKY_HEAD}>
                 <tr className="text-left">
                   <th className="p-2">Stok ürünü</th>
@@ -561,7 +562,7 @@ export function BrandAlertsClient() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </NativeTable>
           </TableFrame>
         )}
       </Section>

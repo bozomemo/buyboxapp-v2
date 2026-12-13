@@ -10,6 +10,7 @@
  * rounded, and two offers that show the same unit price can sit on different sides of a bound.
  */
 
+import { NativeTable } from '@/components/native-table/native-table';
 import { STICKY_HEAD, TableFrame } from '@/components/table';
 import { EmptyState, Section } from '@/components/ui';
 import { formatMoney, formatNumber } from '@/lib/format';
@@ -111,8 +112,8 @@ export function UnitSellersSection({
               ? `toplam ${anyPartial ? 'en az ' : ''}${formatNumber(totalUnits)} birim stok`
               : 'stok bilgisi yok'}
           </p>
-          <TableFrame>
-            <table className="w-full text-sm">
+          <TableFrame maxHeight="none">
+            <NativeTable gridId="unit-sellers-section-1">
               <thead className={STICKY_HEAD}>
                 <tr className="text-left">
                   <th className="p-2">Satıcı</th>
@@ -152,15 +153,15 @@ export function UnitSellersSection({
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </NativeTable>
           </TableFrame>
           <p className="mt-2 text-xs text-(--color-muted)">
             * Birim fiyat yuvarlanmış gösterimdir; aralık kararı kart fiyatıyla, sınırlar çarpanla çarpılarak
             verilir. Yalnızca buybox sahibi alarm açar; diğer satırlar bilgi içindir.
           </p>
           {view.sellers.length > 1 && (
-            <TableFrame>
-              <table className="mt-3 w-full text-sm">
+            <TableFrame maxHeight="none">
+              <NativeTable gridId="unit-sellers-section-2">
                 <thead className={STICKY_HEAD}>
                   <tr className="text-left">
                     <th className="p-2">Satıcı</th>
@@ -191,7 +192,7 @@ export function UnitSellersSection({
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </NativeTable>
             </TableFrame>
           )}
         </>

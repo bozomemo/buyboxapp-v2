@@ -141,6 +141,7 @@ describe('NavShell', () => {
         </NavShell>,
       );
       expect(await screen.findByRole('link', { name: 'Takip Edilen Ürünler' })).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'Ürünler' }).getAttribute('href')).toBe('/brand/products');
       expect(screen.queryByRole('link', { name: 'Rakip Geçmişi' })).toBeNull();
       expect(screen.queryByRole('group', { name: 'Menü görünümü' })).toBeNull();
     });

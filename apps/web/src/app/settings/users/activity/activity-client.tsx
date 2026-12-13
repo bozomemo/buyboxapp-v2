@@ -1,4 +1,5 @@
 'use client';
+import { NativeTable } from '@/components/native-table/native-table';
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
@@ -147,7 +148,7 @@ export function ActivityClient() {
       {load.status === 'ready' && load.events.length > 0 && (
         <>
           <TableFrame>
-            <table className="w-full text-sm">
+            <NativeTable gridId="activity-client-table-1" external className="w-full text-sm">
               <thead className={`${STICKY_HEAD} text-left text-xs uppercase text-(--color-muted)`}>
                 <tr>
                   <th className="px-3 py-2">Zaman</th>
@@ -172,7 +173,7 @@ export function ActivityClient() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </NativeTable>
           </TableFrame>
           <div className="flex items-center gap-2 text-sm">
             <Button type="button" variant="secondary" disabled={page === 0} onClick={() => setPage(page - 1)}>

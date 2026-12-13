@@ -32,6 +32,14 @@ const PRODUCT = {
 };
 
 describe('BrandProductsClient', () => {
+  it('uses the Ürünler menu name in the page heading and breadcrumb', () => {
+    stubFetch({ [ROUTE]: { pending: true } });
+    render(<BrandProductsClient />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Ürünler' })).toBeTruthy();
+    const trail = screen.getByRole('navigation', { name: 'Konum' });
+    expect(within(trail).getByText('Ürünler').getAttribute('aria-current')).toBe('page');
+  });
+
   it('loading: shows the loading message', async () => {
     stubFetch({ [ROUTE]: { pending: true } });
     render(<BrandProductsClient />);
@@ -90,7 +98,7 @@ describe('BrandProductsClient', () => {
   });
 });
 
-// Review 2026-11-25 O6 and the Stok low findings.
+// Review 2026-11-25 O6 and the product list findings.
 describe('the product form', () => {
   function openNew() {
     stubFetch({
@@ -126,7 +134,7 @@ describe('the product form', () => {
   it('warns about a barcode that is not an EAN while it is typed, before saving', async () => {
     openNew();
     fireEvent.click(await screen.findByRole('button', { name: 'Yeni Ürün' }));
-    fireEvent.change(screen.getByLabelText(/Barkod/), { target: { value: '8690000000002' } });
+    fireEvent.change(screen.getByRole("textbox",{name:/Barkod/}), { target: { value: '8690000000002' } });
     expect(screen.getByText(/geçerli bir EAN\/GTIN değil/)).toBeTruthy();
   });
 

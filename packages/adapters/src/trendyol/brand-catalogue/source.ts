@@ -31,7 +31,11 @@ import {
 import { RateLimiter } from '../../reliability/rate-limiter.js';
 import { realSleep, retryAsync } from '../../reliability/retry.js';
 import type { NodeFetchInit, NodeFetchResponse } from '../public-page/node-https-fetch.js';
-import { createPlaywrightFetcher, type PlaywrightFetcher } from '../public-page/playwright-fetch.js';
+import {
+  createPlaywrightFetcher,
+  type PlaywrightFetcher,
+  type PlaywrightLauncher,
+} from '../public-page/playwright-fetch.js';
 import { extractSearchResultProps, SharedPropsNotFoundError } from '../public-page/shared-props.js';
 import {
   normalizeTrendyolBrandCataloguePage,
@@ -89,6 +93,8 @@ export interface TrendyolBrandCatalogueSourceConfig {
    * Playwright browser.
    */
   readonly fetchFn?: (url: string, init: NodeFetchInit) => Promise<NodeFetchResponse>;
+  /** The source still owns the browser pool and its shutdown when a custom launcher is supplied. */
+  readonly launch?: PlaywrightLauncher;
   readonly baseUrl?: string;
   /** Sent verbatim; see `TrendyolPublicPageSourceConfig.userAgent` for the authorised exception. */
   readonly userAgent: string;
@@ -130,7 +136,7 @@ export class TrendyolBrandCatalogueSource implements IBrandCatalogueSource {
       this.fetchFn = config.fetchFn;
       this.ownedFetcher = undefined;
     } else {
-      this.ownedFetcher = createPlaywrightFetcher();
+      this.ownedFetcher = createPlaywrightFetcher(config.launch);
       this.fetchFn = this.ownedFetcher.fetch;
     }
     this.baseUrl = config.baseUrl ?? TRENDYOL_PUBLIC_BASE_URL;

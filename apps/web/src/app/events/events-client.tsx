@@ -1,4 +1,5 @@
 'use client';
+import { NativeTable } from '@/components/native-table/native-table';
 
 import { Help } from '@/components/field-help';
 import Link from 'next/link';
@@ -305,25 +306,25 @@ export function EventsClient() {
         ) : (
           <>
             <TableFrame>
-              <table className="w-full text-sm" style={resizableTableStyle(EVENT_COLUMNS, eventColumns)}>
+              <NativeTable gridId="events-client-table-1" className="w-full text-sm" style={resizableTableStyle(EVENT_COLUMNS, eventColumns)} pagination={paged}>
                 <thead className={`${STICKY_HEAD} text-left text-xs uppercase text-(--color-muted)`}>
                   <tr>
                     {visibleEventColumns.map((d) => (
-                      <ResizableTh key={d.id} id={d.id} prefs={eventColumns} className="px-3 py-2">
+                      <ResizableTh key={d.id} id={d.id} prefs={eventColumns} data-kind={d.id === 'at' ? 'date' : undefined} className="px-3 py-2">
                         {d.label}
                       </ResizableTh>
                     ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-(--color-border)">
-                  {paged.rows.map((e) => (
+                  {paged.allRows.map((e) => (
                     <tr key={e.id}>
                       {visibleEventColumns.map((d) => {
                         if (d.id === 'at') {
                           // Absolute, deliberately (doc 15 §3.3's own carve-out): a log line's
                           // own timestamp is the point, not how long ago it was.
                           return (
-                            <td key={d.id} className="whitespace-nowrap px-3 py-2 text-(--color-muted)">
+                            <td key={d.id} className="whitespace-nowrap px-3 py-2 text-(--color-muted)" data-value={e.at}>
                               {formatDateTime(e.at)}
                             </td>
                           );
@@ -354,8 +355,16 @@ export function EventsClient() {
                         }
                         if (d.id === 'message') {
                           return (
-                            <td key={d.id} className="px-3 py-2">
-                              {e.message}
+                            <td key={d.id} className="px-3 py-2" data-value={e.message}>
+                              {e.message.length > 150 ? (
+                                <details className="group peer">
+                                  <summary className="cursor-pointer text-(--color-link) text-xs">
+                                    <span className="group-open:hidden">Mesajı genişlet</span>
+                                    <span className="hidden group-open:inline">Mesajı daralt</span>
+                                  </summary>
+                                </details>
+                              ) : null}
+                              <div data-export-text="" className="peer-[:not([open])]:line-clamp-3">{e.message}</div>
                             </td>
                           );
                         }
@@ -375,7 +384,7 @@ export function EventsClient() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </NativeTable>
             </TableFrame>
 
             <Pagination state={paged} label="kayıt">

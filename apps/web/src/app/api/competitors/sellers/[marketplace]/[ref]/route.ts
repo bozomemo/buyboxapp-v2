@@ -16,21 +16,23 @@
  * time. Both halves ship now, each labelled with what it covers, and each with an empty state
  * that says what its own emptiness means rather than leaving a bare table.
  *
- * When the seller belongs to an operator-defined group, **both** breakdowns cover every member
- * of that group, across marketplaces — that is the entire purpose of grouping, and applying it
- * to one half only would show the same company as whole in one table and split in the other. Ids
- * live in per-marketplace namespaces, so only the operator's assertion can make Trendyol's
- * `12345` and Hepsiburada's `12345` one company (doc 05 §5).
+ * Manual groups cover both reports. Automatic identity matches expand only the brand report.
+ * Keep all amounts, policies and operator edits tied to the correct marketplace account.
  */
 import { NextResponse } from 'next/server';
 import {
   brandReportsRepo,
+  brandProductsRepo,
+  sqliteSchema,
+  postgresSchema,
   catalogRepo,
   competitorReportsRepo,
   competitorSellersRepo,
   sellerIdentitiesRepo,
   watchedBrandsRepo,
 } from '@buybox/db';
+import { and, eq, gte, inArray, lte, or, sql } from 'drizzle-orm';
+import { readCompanyDirectory } from '@/lib/server/company-directory';
 import { withBrand } from '@/lib/product-name';
 import { getAppDb } from '@/lib/server/db';
 import { withPermission } from '@/lib/server/auth/guard';
@@ -61,13 +63,19 @@ async function getHandler(
   const sinceMs = search.get('sinceMs') ? Number(search.get('sinceMs')) : untilMs - DEFAULT_WINDOW_MS;
 
   const identity = await competitorSellersRepo.getCompetitorSeller(appDb, marketplace, ref);
-  const members = await competitorSellersRepo.expandSellerGroup(appDb, marketplace, ref);
+  const manualMembers = await competitorSellersRepo.expandSellerGroup(appDb, marketplace, ref);
+  const peers = identity && !identity.groupId && appDb.dialect === 'postgres'
+    ? (await readCompanyDirectory(appDb)).automaticPeers(marketplace, ref)
+    : [];
+  const members = peers.length
+    ? peers.map(({ marketplaceCode, sellerRef }) => ({ marketplaceCode, sellerRef }))
+    : manualMembers;
   const groups = await competitorSellersRepo.listSellerGroups(appDb);
   const group = identity?.groupId ? groups.find((g) => g.id === identity.groupId) : undefined;
 
   // A group spans marketplaces, so the breakdown must not be pinned to one. A single ungrouped
   // seller expands to itself, and `expandSellerGroup` guarantees that, so there is no branch.
-  const refs = [...new Set(members.map((m) => m.sellerRef))];
+  const refs = [...new Set(manualMembers.map((m) => m.sellerRef))];
   const marketplaceCode = group ? undefined : marketplace;
 
   /**
@@ -87,11 +95,11 @@ async function getHandler(
       {
         sinceMs,
         untilMs,
-        marketplaceCode,
+        marketplaceCode: peers.length ? undefined : marketplaceCode,
         watchedBrandIds: watchedBrandId ? [watchedBrandId] : undefined,
+        linkedBrandAt: untilMs,
       },
-      // The group's whole membership, keyed per marketplace — the same `members` the listings
-      // half is given, not a re-derivation that could drift from it.
+      // Scope by (marketplace, ref), including automatically matched accounts.
       members,
       TRACKED_ROW_LIMIT,
     ),
@@ -108,6 +116,73 @@ async function getHandler(
     appDb,
     listings.map((l) => l.listingId),
   );
+
+  const links = await brandProductsRepo.cardLinksForTrackedProducts(
+    appDb,
+    trackedProducts.map((t) => t.trackedProductId),
+  );
+  const means = new Map<string, { seller: number | null; buybox: number | null }>();
+  if (trackedProducts.length && members.length) {
+    if (appDb.dialect === 'postgres') {
+      const o = postgresSchema.trackedProductObservations;
+      const p = postgresSchema.trackedProducts;
+      const seller = or(
+        ...members.map((m) => and(eq(p.marketplaceCode, m.marketplaceCode), eq(o.sellerRef, m.sellerRef))),
+      );
+      const price = sql`${o.price}::numeric`;
+      const rows = await appDb.db
+        .select({
+          id: o.trackedProductId,
+          seller: sql<number | null>`avg(case when ${seller} then ${price} end)::float8`,
+          buybox: sql<number | null>`avg(case when ${o.rank} = 1 then ${price} end)::float8`,
+        })
+        .from(o)
+        .innerJoin(p, eq(p.id, o.trackedProductId))
+        .where(
+          and(
+            inArray(
+              o.trackedProductId,
+              trackedProducts.map((t) => t.trackedProductId),
+            ),
+            eq(o.status, 'ok'),
+            gte(o.observedAt, sinceMs),
+            lte(o.observedAt, untilMs),
+            sql`${o.price} > 0`,
+          ),
+        )
+        .groupBy(o.trackedProductId);
+      for (const row of rows) means.set(row.id, row);
+    } else if (appDb.dialect === 'sqlite') {
+      const o = sqliteSchema.trackedProductObservations;
+      const p = sqliteSchema.trackedProducts;
+      const seller = or(
+        ...members.map((m) => and(eq(p.marketplaceCode, m.marketplaceCode), eq(o.sellerRef, m.sellerRef))),
+      );
+      const price = sql`cast(substr(${o.price}, 2) as integer)`;
+      const rows = await appDb.db
+        .select({
+          id: o.trackedProductId,
+          seller: sql<number | null>`avg(case when ${seller} then ${price} end)`,
+          buybox: sql<number | null>`avg(case when ${o.rank} = 1 then ${price} end)`,
+        })
+        .from(o)
+        .innerJoin(p, eq(p.id, o.trackedProductId))
+        .where(
+          and(
+            inArray(
+              o.trackedProductId,
+              trackedProducts.map((t) => t.trackedProductId),
+            ),
+            eq(o.status, 'ok'),
+            gte(o.observedAt, sinceMs),
+            lte(o.observedAt, untilMs),
+            sql`substr(${o.price}, 1, 1) = '1'`,
+          ),
+        )
+        .groupBy(o.trackedProductId);
+      for (const row of rows) means.set(row.id, row);
+    }
+  }
 
   return NextResponse.json({
     filters: { sinceMs, untilMs, watchedBrandId: watchedBrandId ?? null },
@@ -140,6 +215,11 @@ async function getHandler(
       : null,
     group: group ? { id: group.id, displayName: group.displayName, note: group.note } : null,
     groupMembers: members,
+    automaticStores: peers.map(({ marketplaceCode, sellerRef, name }) => ({
+      marketplaceCode,
+      sellerRef,
+      sellerName: name,
+    })),
     listings: listings.map((l) => ({
       listingId: l.listingId,
       marketplaceListingId: l.marketplaceListingId,
@@ -155,23 +235,38 @@ async function getHandler(
       lastSeenAt: l.lastSeenAt,
     })),
     /** The brand-audit half — products of the brands we watch, whether or not we sell them. */
-    trackedProducts: trackedProducts.map((t) => ({
-      trackedProductId: t.trackedProductId,
-      marketplaceCode: t.marketplaceCode,
-      // `Marka - Ürün Adı`, exactly as `/tracked-products` renders it (R-UI-14), so the same
-      // product reads the same on both screens.
-      productLabel: withBrand(t.productLabel, t.brandName),
-      watchedBrandId: t.watchedBrandId,
-      observationCount: t.observationCount,
-      buyboxCount: t.buyboxCount,
-      cheapestCount: t.cheapestCount,
-      avgDeviationPct: t.avgDeviationPct,
-      comparedCount: t.comparedCount,
-      minPrice: t.minPrice?.toString() ?? null,
-      maxPrice: t.maxPrice?.toString() ?? null,
-      firstSeenAt: t.firstSeenAt,
-      lastSeenAt: t.lastSeenAt,
-    })),
+    trackedProducts: trackedProducts.map((t) => {
+      const stock = links.get(t.trackedProductId);
+      const psf =
+        stock && stock.referencePrice > 0n ? stock.referencePrice * BigInt(stock.unitMultiplier) : null;
+      const averages = means.get(t.trackedProductId);
+      const mean = averages?.seller ?? undefined;
+      const buybox = averages?.buybox ?? null;
+      const delta = mean !== undefined && psf !== null ? mean - Number(psf) : null;
+      return {
+        trackedProductId: t.trackedProductId,
+        marketplaceCode: t.marketplaceCode,
+        // `Marka - Ürün Adı`, exactly as `/tracked-products` renders it (R-UI-14), so the same
+        // product reads the same on both screens.
+        productLabel: withBrand(t.productLabel, t.brandName),
+        watchedBrandId: t.watchedBrandId,
+        observationCount: t.observationCount,
+        buyboxCount: t.buyboxCount,
+        cheapestCount: t.cheapestCount,
+        brandProductId: stock?.brandProductId ?? null,
+        sellerMean: mean === undefined ? null : String(Math.round(mean)),
+        buyboxMean: buybox === null ? null : String(Math.round(buybox)),
+        buyboxDeviationPct:
+          mean !== undefined && buybox !== null && buybox > 0 ? ((mean - buybox) * 100) / buybox : null,
+        cardPsf: psf?.toString() ?? null,
+        difference: delta === null ? null : String(Math.round(delta)),
+        psfDeviationPct: delta !== null && psf !== null ? (delta * 100) / Number(psf) : null,
+        minPrice: t.minPrice?.toString() ?? null,
+        maxPrice: t.maxPrice?.toString() ?? null,
+        firstSeenAt: t.firstSeenAt,
+        lastSeenAt: t.lastSeenAt,
+      };
+    }),
     // Said plainly rather than left for the operator to infer from a suspiciously round count.
     trackedTruncated: trackedProducts.length === TRACKED_ROW_LIMIT,
     watchedBrands: watchedBrands.map((b) => ({

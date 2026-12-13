@@ -1,3 +1,4 @@
+import { queueNewSellerIdentities } from './discover-seller-identities.js';
 /**
  * Reading tracked products (doc 06 §12.2, customer feedback 2026-08-25) — marketplace products
  * we do **not** sell, watched for price and rank only.
@@ -309,9 +310,7 @@ export async function scrapeTrackedProducts(
       // price all month is still here, and `last_seen_at` is the field that says so. Only
       // sellers the payload identified — one with no merchant id has no durable identity, and
       // matching it by display name is the mistake doc 05 §5 refuses to make.
-      await competitorSellersRepo.recordSeenSellers(
-        ctx.appDb,
-        snapshot.offers.flatMap((offer) =>
+      const seenSellers = snapshot.offers.flatMap((offer) =>
           offer.sellerRef === null
             ? []
             : [
@@ -323,8 +322,18 @@ export async function scrapeTrackedProducts(
                   seenAt: nowMs,
                 },
               ],
-        ),
-      );
+        );
+      await competitorSellersRepo.recordSeenSellers(ctx.appDb,seenSellers);
+      if (process.env.BRAND_PUBLIC_PROFILES==='1' && ctx.sellerIdentitySources?.has(marketplaceCode)) {
+        try { await queueNewSellerIdentities(ctx.appDb,seenSellers,nowMs); }
+        catch (error) {
+          await eventsRepo.logEvent(ctx.appDb, {
+            id:newId(),at:nowMs,level:'warn',marketplaceCode,listingId:null,jobRunId:ctx.correlationId,
+            code:'SellerIdentityDiscoveryFailed',message:'Yeni satıcı kontrolü sıraya alınamadı.',
+            context:JSON.stringify({trackedProductId:product.id,error: error instanceof Error ? error.name : 'unknown'})
+          }).catch(()=>{});
+        }
+      }
 
       /**
        * The price-band alarm (doc 17 §5, build plan 11.6), after the look is stored and in its own

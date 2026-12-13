@@ -181,6 +181,39 @@ describe('SellerDetailClient', () => {
     coverage: EMPTY_COVERAGE,
   };
 
+  it('shows the automatic PETNOSSA match and carries the Acana scope to the other store', async () => {
+    const query = new URLSearchParams({
+      sinceMs: '1796072400000',
+      untilMs: '1797195599999',
+      watchedBrandId: 'acana',
+    });
+    mockNavigation.searchParams = query;
+    try {
+      stubFetch({
+        ...SIDE_ROUTES,
+        [PRIMARY_ROUTE]: {
+          body: {
+            ...EMPTY_DETAIL,
+            seller: { ...EMPTY_DETAIL.seller, sellerName: 'PETNOSSA' },
+            automaticStores: [
+              { marketplaceCode: 'trendyol', sellerRef: 'S1', sellerName: 'PETNOSSA' },
+              { marketplaceCode: 'hepsiburada', sellerRef: 'S2', sellerName: 'PETNOSSA' },
+            ],
+            watchedBrands: [{ id: 'acana', marketplaceCode: 'trendyol', label: 'Acana' }],
+          },
+        },
+      });
+      render(<SellerDetailClient marketplace="trendyol" sellerRef="S1" />);
+      const peer = await screen.findByRole('link', { name: 'Hepsiburada · PETNOSSA' });
+      const url = new URL(peer.getAttribute('href')!, 'http://localhost');
+      expect(url.pathname).toBe('/competitors/sellers/hepsiburada/S2');
+      expect(url.searchParams.toString()).toBe(query.toString());
+      expect(screen.getByText('Otomatik eşleşen mağazalar')).toBeTruthy();
+    } finally {
+      mockNavigation.searchParams = new URLSearchParams();
+    }
+  });
+
   it('period filter keeps its selection', async () => {
     mockNavigation.searchParams = new URLSearchParams();
     // A clock that moves on every read: option values computed from `Date.now()` would never
@@ -191,11 +224,14 @@ describe('SellerDetailClient', () => {
 
     render(<SellerDetailClient marketplace="trendyol" sellerRef="S1" />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Son 7 gün' }));
+    const trigger = await screen.findByRole('button', { name: /^Dönem:/ });
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('button', { name:'Son 1 Hafta' }));
+    fireEvent.click(trigger);
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Son 7 gün' }).getAttribute('aria-pressed')).toBe('true'),
+      expect(screen.getByRole('button', { name: 'Son 1 Hafta' }).getAttribute('aria-pressed')).toBe('true'),
     );
-    expect(screen.getByRole('button', { name: 'Son 30 gün' }).getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByRole('button', { name: 'Son 1 Ay' }).getAttribute('aria-pressed')).toBe('false');
     spy.mockRestore();
   });
 
@@ -236,7 +272,7 @@ describe('group form', () => {
         <SellerDetailClient marketplace="trendyol" sellerRef="S1" />
       </PermissionsProvider>,
     );
-    const input = await screen.findByPlaceholderText('ör. Olympus Grup');
+    const input = await screen.findByPlaceholderText('ör. PETNOSSA');
     await waitFor(() => expect((input as HTMLInputElement).matches(':disabled')).toBe(true));
   });
 });

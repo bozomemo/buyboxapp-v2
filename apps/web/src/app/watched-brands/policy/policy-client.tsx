@@ -1,6 +1,7 @@
 'use client';
 
 import { Help } from '@/components/field-help';
+import { NativeTable } from '@/components/native-table/native-table';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pagination, STICKY_HEAD, TableFrame, usePagedRows } from '@/components/table';
@@ -129,7 +130,9 @@ export function PolicyClient() {
 
   const paged = usePagedRows(report?.sellers ?? EMPTY_SELLERS, { resetKey: watchedBrandId });
 
+  const lastRequest = useRef(0);
   const load = useCallback(() => {
+    const request = ++lastRequest.current;
     setLoading(true);
     setError(null);
     const params = new URLSearchParams();
@@ -137,13 +140,17 @@ export function PolicyClient() {
     fetch(`/api/seller-policies?${params}`)
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error('Politika yüklenemedi.'))))
       .then((data: Report) => {
-        setReport(data);
+        if (request !== lastRequest.current) return;
         // Land on a brand rather than on an empty screen: policy is always about one brand, and
         // the "all brands" reading has no verdict column to show.
-        if (!watchedBrandId && data.brands.length > 0) setWatchedBrandId(data.brands[0]!.id);
+        if (!watchedBrandId && data.brands.length > 0) {
+          setWatchedBrandId(data.brands[0]!.id);
+          return;
+        }
+        setReport(data);
       })
-      .catch((e: Error) => setError(e.message))
-      .finally(() => setLoading(false));
+      .catch((e: Error) => { if (request === lastRequest.current) setError(e.message); })
+      .finally(() => { if (request === lastRequest.current) setLoading(false); });
   }, [watchedBrandId]);
 
   useEffect(load, [load]);
@@ -311,7 +318,12 @@ export function PolicyClient() {
           <select
             className="h-9 rounded-lg border border-(--color-border) bg-(--color-surface) px-3 text-sm"
             value={watchedBrandId}
-            onChange={(e) => setWatchedBrandId(e.target.value)}
+            onChange={(e) => {
+              // Never show the previous brand’s editable rows under the new brand.
+              ++lastRequest.current;
+              setReport(null);
+              setWatchedBrandId(e.target.value);
+            }}
           >
             {report.groups.map((g) => (
               <optgroup key={g.id} label={g.name}>
@@ -603,20 +615,21 @@ export function PolicyClient() {
                 />
               )}
 
-              <TableFrame>
-                <table className="w-full text-sm">
+              {report.sellers.length > 0 && <>
+              <TableFrame maxHeight="none">
+                <NativeTable gridId="policy-client-1" pagination={paged}>
                   <thead className={`${STICKY_HEAD} text-left`}>
                     <tr>
                       <th className="px-2 py-1">Satıcı</th>
                       <th className="px-2 py-1">Vergi No</th>
-                      <th className="px-2 py-1">Ürün</th>
-                      <th className="px-2 py-1">Piyasa sapması<Help label="Piyasa sapması" text="Satıcının fiyatı, aynı üründeki tekliflerin ortalamasıyla karşılaştırılır. Eksi değer ortalamanın altında olduğunu gösterir." /></th>
+                      <th className="px-2 py-1" data-kind="number">Ürün</th>
+                      <th className="px-2 py-1" data-kind="number">Piyasa sapması<Help label="Piyasa sapması" text="Satıcının fiyatı, aynı üründeki tekliflerin ortalamasıyla karşılaştırılır. Eksi değer ortalamanın altında olduğunu gösterir." /></th>
                       <th className="px-2 py-1">Durum<Help label="Durum" text="Tanımsız satıcılar hakkında henüz karar verilmedi. Yetkili ve yasaklı kararları markaya göre değişir." /></th>
-                      <th className="px-2 py-1">Değiştir</th>
+                      <th className="px-2 py-1" style={{ width: 262 }} data-kind="none">Değiştir</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {paged.rows.map((s) => (
+                    {paged.allRows.map((s) => (
                       <tr
                         key={`${s.marketplaceCode}::${s.sellerRef}`}
                         className="border-t border-(--color-border)"
@@ -629,11 +642,11 @@ export function PolicyClient() {
                           {s.note && <div className="text-xs text-(--color-muted)">{s.note}</div>}
                         </td>
                         <td className="px-2 py-1 font-mono text-xs">{s.taxNumber ?? '—'}</td>
-                        <td className="px-2 py-1 tabular-nums">{formatNumber(s.productCount)}</td>
-                        <td className="px-2 py-1 tabular-nums">
+                        <td className="px-2 py-1 tabular-nums" data-value={s.productCount}>{formatNumber(s.productCount)}</td>
+                        <td className="px-2 py-1 tabular-nums" data-value={s.avgDeviationPct ?? ""}>
                           {s.avgDeviationPct === null ? '—' : formatPercent(s.avgDeviationPct)}
                         </td>
-                        <td className="px-2 py-1">
+                        <td className="px-2 py-1" data-value={POLICY_VERDICT_LABELS[s.verdict]}>
                           <VerdictChip verdict={s.verdict} />
                           {/* Hangi kuralın karar verdiğini söylemek, bir sonucun şaşırttığı anda
                           operatörün ilk sorduğu şey. */}
@@ -646,7 +659,7 @@ export function PolicyClient() {
                         </td>
                         <td className="px-2 py-1">
                           <PermissionFieldset permission="catalogue.manage">
-                          <div className="flex gap-1">
+                          <div className="flex flex-wrap gap-1">
                             {(['authorised', 'blocked', 'undefined'] as const).map((v) => (
                               <Button
                                 key={v}
@@ -665,10 +678,11 @@ export function PolicyClient() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </NativeTable>
               </TableFrame>
 
               <Pagination state={paged} label="satıcı" />
+              </>}
 
             </div>
           </Section>

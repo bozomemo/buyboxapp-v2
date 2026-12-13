@@ -1,4 +1,5 @@
 'use client';
+import { NativeTable } from '@/components/native-table/native-table';
 
 import Link from 'next/link';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
@@ -154,16 +155,16 @@ function UsersTable({
 
   return (
     <TableFrame maxHeight="60vh">
-      <table className="w-full text-sm">
+      <NativeTable gridId="users-client-table-1" className="w-full text-sm">
         <thead className={`${STICKY_HEAD} text-left text-xs uppercase text-(--color-muted)`}>
           <tr>
             <th className="px-3 py-2">Kullanıcı adı</th>
             <th className="px-3 py-2">Ad Soyad</th>
-            <th className="px-3 py-2">Rol</th>
+            <th className="px-3 py-2" style={{ width: 188 }}>Rol</th>
             <th className="px-3 py-2">Durum</th>
             <th className="px-3 py-2">2 adımlı</th>
             <th className="px-3 py-2">Son giriş</th>
-            <th className="px-3 py-2">İşlemler</th>
+            <th className="px-3 py-2" style={{ width: 266 }}>İşlemler</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-(--color-border)">
@@ -174,8 +175,8 @@ function UsersTable({
               <tr key={user.id} className={user.state === 'disabled' ? 'opacity-60' : ''}>
                 <td className="px-3 py-2 font-mono text-xs">{user.username}</td>
                 <td className="px-3 py-2">{user.displayName}</td>
-                <td className="px-3 py-2">
-                  <Select
+                <td className="px-3 py-2" data-value={roleOptions.find((opt) => opt.value === user.role)?.label ?? user.role}>
+                  <Select className="w-full min-w-0"
                     aria-label={`${user.username} rolü`}
                     value={user.role}
                     options={roleOptions}
@@ -289,7 +290,7 @@ function UsersTable({
             );
           })}
         </tbody>
-      </table>
+      </NativeTable>
     </TableFrame>
   );
 }
@@ -390,7 +391,7 @@ function MfaPolicy({ onDone }: { onDone: (error: string | null, success: string)
 function RolesTable({ table }: { table: RoleTable }) {
   return (
     <TableFrame maxHeight="none">
-      <table className="w-full text-sm">
+      <NativeTable gridId="users-client-table-2" className="w-full text-sm">
         <thead className="text-left text-xs uppercase text-(--color-muted)">
           <tr>
             <th className="px-3 py-2">Yetki</th>
@@ -413,7 +414,7 @@ function RolesTable({ table }: { table: RoleTable }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </NativeTable>
     </TableFrame>
   );
 }

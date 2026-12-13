@@ -19,7 +19,11 @@ const CONTENT_DIR = path.resolve(HERE, '../../../content/rehber');
 function pageRoutes(dir: string, prefix = ''): string[] {
   return readdirSync(dir).flatMap((entry) => {
     const full = path.join(dir, entry);
-    if (statSync(full).isDirectory()) return entry === 'api' ? [] : pageRoutes(full, `${prefix}/${entry}`);
+    if (statSync(full).isDirectory()) {
+      if (entry === 'api') return [];
+      // Next route groups share a layout without adding a segment to the public URL.
+      return pageRoutes(full, /^\([^)]+\)$/.test(entry) ? prefix : `${prefix}/${entry}`);
+    }
     return entry === 'page.tsx' ? [prefix === '' ? '/' : prefix] : [];
   });
 }
@@ -62,6 +66,14 @@ describe('the guide covers the app (doc 19 §8)', () => {
         .map(({ r, m }) => `${t.id}: ${r} is ${m ?? 'null'}, topic says ${t.module ?? 'null'}`),
     );
     expect(wrong).toEqual([]);
+  });
+
+  it('uses Ürünler for the brand catalogue and keeps the seller stock screen separate', () => {
+    expect(topics.find((t) => t.routes.includes('/brand/products'))?.title).toBe('Ürünler');
+    expect(topics.find((t) => t.routes.includes('/stock'))?.title).toBe('Stok');
+    for (const topic of topics.filter((t) => t.module === 'brand')) {
+      expect(topic.body, topic.id).not.toMatch(/Marka Stok|Marka Denetimi → Stok|Stok ekran|\[Stok\]\(\/rehber\/brand-products/);
+    }
   });
 
   it('internal links resolve', () => {

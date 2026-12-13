@@ -12,6 +12,7 @@
  */
 
 import { Help } from '@/components/field-help';
+import { NativeTable } from '@/components/native-table/native-table';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { errorMessage } from '@/components/auth-card';
@@ -97,11 +98,10 @@ function DirectLink({
   if (products.length === 0) {
     return (
       <span className="text-xs text-(--color-muted)">
-        Henüz stok ürünü yok.{' '}
+        Henüz ürün eklemediniz.{' '}
         <Link className="underline" href="/brand/products">
-          Stok
-        </Link>{' '}
-        ekranından ekleyin.
+          Ürünler ekranından ürün ekleyin
+        </Link>.
       </span>
     );
   }
@@ -113,7 +113,7 @@ function DirectLink({
           value={productId}
           onChange={(e) => setProductId(e.target.value)}
           options={[{ value: '', label: 'Stok ürünü seçin…' }, ...products.map((p) => ({ value: p.id, label: p.name }))]}
-          className="max-w-56"
+          className="w-full min-w-0 max-w-56"
         />
         <span className="text-xs text-(--color-muted)">×</span>
         <TextInput
@@ -379,17 +379,17 @@ export function UnmatchedCardsClient() {
           />
         ) : (
           <>
-            <TableFrame>
-              <table className="w-full text-sm">
+            <TableFrame maxHeight="none">
+              <NativeTable gridId="unmatched-client-1" external>
                 <thead className={STICKY_HEAD}>
                   <tr className="text-left">
-                    {!showDismissed && <th className="w-8 p-2" aria-label="Seçim" />}
-                    <th className="p-2">Kart</th>
+                    {!showDismissed && <th aria-label="Seçim" />}
+                    <th className="p-2" style={{ width: 265 }}>Kart</th>
                     <th className="p-2">Marka</th>
                     <th className="p-2 text-right">Değerlendirme<Help label="Değerlendirme" text="En çok değerlendirme alan kartlar önce listelenir. Bu sayı satılan adetleri göstermez." /></th>
                     <th className="p-2">Satıcı</th>
                     <th className="p-2">İlk görülme</th>
-                    <th className="p-2">Öneri<Help label="Öneri" text="Barkodu aynı olan stok ürünü önerilir. Bağlamadan önce ürün ve paket adedini kontrol edin." /></th>
+                    <th className="p-2" style={{ width: 285 }}>Öneri<Help label="Öneri" text="Barkodu aynı olan stok ürünü önerilir. Bağlamadan önce ürün ve paket adedini kontrol edin." /></th>
                     <th className="p-2">İşlem</th>
                   </tr>
                 </thead>
@@ -506,7 +506,7 @@ export function UnmatchedCardsClient() {
                     );
                   })}
                 </tbody>
-              </table>
+              </NativeTable>
             </TableFrame>
             <Pagination state={{ page, pageSize, total: data.total, setPage, setPageSize }} label="kart" />
           </>

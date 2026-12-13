@@ -1,6 +1,7 @@
 'use client';
 
 import { Help } from '@/components/field-help';
+import { NativeTable } from '@/components/native-table/native-table';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -11,7 +12,6 @@ import {
   ResizableTh,
   STICKY_HEAD,
   TableFrame,
-  resizableTableStyle,
   useColumnPrefs,
   useFilterPresets,
   type ColumnDef,
@@ -78,7 +78,7 @@ interface TrackedProduct {
    */
   referencePrice: string | null;
   /** The brand product this card is linked to, if any (doc 17 §2.1). */
-  brandProduct: { id: string; name: string; unitMultiplier: number; isPrimary: boolean } | null;
+  brandProduct: { id: string; name: string; unitPsf: string; unitMultiplier: number; isPrimary: boolean } | null;
   isFavourite: boolean;
   /**
    * Distinct sellers seen in the last 30 days — the _Satıcı_ column, its `Satıcı ≥` filter and
@@ -696,6 +696,7 @@ export function TrackedProductsClient() {
             {p.brandProduct.unitMultiplier > 1 && (
               <span className="ml-1 text-xs text-(--color-muted)">×{p.brandProduct.unitMultiplier}</span>
             )}
+            <small className="block text-(--color-muted)">Birim PSF · {moneyCell(p.brandProduct.unitPsf)}</small>
           </Link>
         ) : (
           <span className="text-(--color-muted)">—</span>
@@ -827,7 +828,13 @@ export function TrackedProductsClient() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 tracked-products-page">
+      <style>{`
+        main:has(> .tracked-products-page) { display: flex; flex-direction: column; }
+        .tracked-products-page { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+        .tracked-products-frame { position: relative; flex: 1 0 12rem; min-height: 12rem; }
+        .tracked-products-frame > div:first-child { position: absolute; inset: 0; height: 100% !important; }
+      `}</style>
       <PageHeader
         title="Takip Edilen Ürünler"
         breadcrumb={[{ label: 'Marka Denetimi' }, { label: 'Takip Edilen Ürünler' }]}
@@ -1171,11 +1178,10 @@ export function TrackedProductsClient() {
           </div>
           {brandProducts.length === 0 && (
             <p className="mt-2 text-xs text-(--color-muted)">
-              Henüz stok ürünü yok.{' '}
+              Henüz ürün eklemediniz.{' '}
               <Link className="underline" href="/brand/products">
-                Stok ekranından
-              </Link>{' '}
-              bir ürün ekleyin.
+                Ürünler ekranından ürün ekleyin
+              </Link>.
             </p>
           )}
           {linkError && (
@@ -1257,8 +1263,8 @@ export function TrackedProductsClient() {
           }
         />
       ) : (
-        <TableFrame>
-          <table className="text-sm" style={resizableTableStyle(COLUMN_DEFS, columns, 32 + 140)}>
+        <TableFrame className="tracked-products-frame" maxHeight="none">
+          <NativeTable gridId="tracked-products-client-1" external fill>
             <thead
               className={`${STICKY_HEAD} bg-(--color-hover) text-left text-xs uppercase text-(--color-muted)`}
             >
@@ -1304,7 +1310,7 @@ export function TrackedProductsClient() {
                     </ResizableTh>
                   );
                 })}
-                <th className="px-2 py-2" style={{ width: 140 }} />
+                <th className="px-2 py-2" style={{ width: 344 }} aria-label="İşlemler" />
               </tr>
             </thead>
             <tbody className="divide-y divide-(--color-border)">
@@ -1377,7 +1383,7 @@ export function TrackedProductsClient() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </NativeTable>
         </TableFrame>
       )}
     </div>

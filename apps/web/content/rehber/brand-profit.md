@@ -8,7 +8,7 @@ routes:
   - /brand/profit
 ---
 
-**Marka Denetimi → Kâr Ayarları** ekranında, [İlanlar](/rehber/brand-listings) ekranındaki **Tahmini kâr** sütununun ürüne bağlı olmayan girdilerini girersiniz: sabit satış bedeli, desi tablosu ve komisyon tarifesi. Ürüne bağlı girdiler (birim fiyat ve desi) [Marka Stok](/rehber/brand-products) ekranındadır. Bu ayarlar yalnızca raporlama içindir; hiçbir fiyatı ya da alarmı değiştirmez. Kurulumdan sonra bir kez, sonra da kargo ücretleri veya komisyon dönemi değiştiğinde açın.
+**Marka Denetimi → Kâr Ayarları** ekranında, [İlanlar](/rehber/brand-listings) ekranındaki **Tahmini kâr** sütununun ürüne bağlı olmayan girdilerini girersiniz: sabit satış bedeli, desi tablosu ve komisyon tarifesi. Ürüne bağlı girdiler (birim fiyat ve desi) [Ürünler](/rehber/brand-products) ekranındadır. Bu ayarlar yalnızca raporlama içindir; hiçbir fiyatı ya da alarmı değiştirmez. Kurulumdan sonra bir kez, sonra da kargo ücretleri veya komisyon dönemi değiştiğinde açın.
 
 Kaydetme ve tarife yükleme Yönetici ve Fiyat Yöneticisi rollerine açıktır. İzleyici ayarları görebilir ama kaydedemez.
 
@@ -42,7 +42,7 @@ Komisyon tarifesi yüklemediyseniz ya da bazı ürünler tarifeyle eşleşmiyors
 
 - Hiç tarife yüklenmemişse bütün ürünlerde.
 - Tarife dönemi geçerli değilse: süresi dolmuş ya da henüz başlamamış.
-- Barkodu Stok'ta yazılı olmayan ya da dosyadaki barkodla eşleşmeyen ürünlerde.
+- Barkodu Ürünler ekranında kayıtlı olmayan ya da dosyadaki barkodla eşleşmeyen ürünlerde.
 - Buybox fiyatı tarifenin hiçbir kademesine düşmüyorsa.
 
 Bir ürünün bugün geçerli bir tarifesi varsa her zaman tarife kullanılır; varsayılan oran onun yerine geçmez. [İlanlar](/rehber/brand-listings) ekranında varsayılan oranla hesaplanan satırlarda komisyonun yanında **varsayılan** yazar.
@@ -62,14 +62,14 @@ Trendyol satıcı panelindeki **Komisyon Tarifeleri** ekranından indirilen Exce
 3. **Önizle**'ye tıklayın. Bu adımda hiçbir şey kaydedilmez.
 4. Özeti kontrol edin:
    - **Ürün**: dosyadaki ürün sayısı.
-   - **Stok ürünüyle eşleşen**: barkodu Stok ekranındaki bir ürününüzle eşleşenler.
+   - **Stok ürünüyle eşleşen**: barkodu Ürünler ekranındaki bir ürününüzle eşleşenler.
    - **Alınmayacak satır**: okunamayan satırlar. Altındaki tabloda **Satır** ve **Sorun** yazar.
    - **Dönem**: tarifenin geçerli olduğu tarih aralığı.
 5. **… ürünün tarifesini yükle**'ye tıklayın.
 
 Dikkat edilecekler:
 
-- Ürünler, Stok ekranındaki ürününüzün **barkodu** ile eşleşir. Barkodu olmayan ürün için İlanlar'da **tarife yok** yazar.
+- Tarife, Ürünler ekranında kayıtlı **barkoda** göre eşleştirilir. Barkodu olmayan ürün için İlanlar'da **tarife yok** yazar.
 - Dosyadaki dönemde yıl yazmaz; yıl yükleme tarihine göre belirlenir. Önizlemedeki tarihleri mutlaka kontrol edin.
 - Aynı dönemi yeniden yüklerseniz öncekinin yerine geçer.
 
@@ -89,7 +89,7 @@ Hiç tarife yüklenmediyse İlanlar'da **tarife yok** yazar.
 Bu ekranda sabit bedel ve desi tablosu hiç kaydedilmemiş. Değerleri girip **Kaydet**'e tıklayın.
 
 **Tarifeyi yükledim ama bazı ürünlerde hâlâ "tarife yok" yazıyor.**
-O ürünün barkodu Stok ekranında yazılı olmayabilir ya da dosyadaki barkodla aynı olmayabilir. Tarife döneminin **geçerli** olduğunu da kontrol edin. Bu ürünlerde de kâr görmek istiyorsanız **Varsayılan komisyon (%)** alanını doldurun.
+O ürünün barkodu Ürünler ekranında yazılı olmayabilir ya da dosyadaki barkodla aynı olmayabilir. Tarife döneminin **geçerli** olduğunu da kontrol edin. Bu ürünlerde de kâr görmek istiyorsanız **Varsayılan komisyon (%)** alanını doldurun.
 
 **Varsayılan komisyon girdim; tarifesi olan ürünler de bu oranla mı hesaplanıyor?**
 Hayır. Geçerli tarifesi olan üründe her zaman tarifedeki oran kullanılır.

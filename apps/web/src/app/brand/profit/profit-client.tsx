@@ -3,12 +3,13 @@
 /**
  * Kâr Ayarları (marka) — the inputs of the reseller profit estimate that are not per product
  * (doc 17 §8): the marketplace's fixed per-sale fee, the desi table, and the commission tariff
- * workbook. The per-product inputs — unit price and desi — are on the Stok screen.
+ * workbook. The per-product inputs — unit price and desi — are on the Ürünler screen.
  *
  * Reporting only: nothing here changes a price or an alarm.
  */
 
 import { Help } from '@/components/field-help';
+import { NativeTable } from '@/components/native-table/native-table';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Trash2 } from '@/components/icon';
 import { STICKY_HEAD, TableFrame } from '@/components/table';
@@ -298,7 +299,7 @@ export function ProfitSettingsClient() {
         </div>
       </Section>
 
-      <Section id="commission-tariffs" title="Komisyon tarifesi" card help="Trendyol’dan indirdiğiniz Komisyon Tarifeleri dosyasını olduğu gibi yükleyin. Stoktaki barkodlarla eşleştirilen tarife tüm satıcılara uygulanır. Yıl yükleme tarihinden hesaplanır.">
+      <Section id="commission-tariffs" title="Komisyon tarifesi" card help="Trendyol’dan indirdiğiniz Komisyon Tarifeleri dosyasını olduğu gibi yükleyin. Tarife, Ürünler ekranındaki barkodlarla eşleştirilir ve tüm satıcılara uygulanır. Yıl yükleme tarihinden hesaplanır.">
         <div className="space-y-3">
           <p className="max-w-3xl text-xs text-(--color-muted)">
             Önizlemede tarihleri kontrol edin. <strong>Aynı dönemi tekrar yüklemek önceki tarifeyi değiştirir.</strong>
@@ -353,8 +354,8 @@ export function ProfitSettingsClient() {
           )}
 
           {tariffProblems.length > 0 && (
-            <TableFrame maxHeight="16rem">
-              <table className="w-full text-xs">
+            <TableFrame maxHeight="none">
+              <NativeTable gridId="profit-client-1">
                 <thead className={STICKY_HEAD}>
                   <tr className="text-left">
                     <th className="p-2">Satır</th>
@@ -369,7 +370,7 @@ export function ProfitSettingsClient() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </NativeTable>
             </TableFrame>
           )}
 
@@ -381,8 +382,8 @@ export function ProfitSettingsClient() {
                 reason="Tarife yüklenene kadar İlanlar'da kâr tahmini 'tarife yok' gösterir."
               />
             ) : (
-              <TableFrame maxHeight="16rem">
-                <table className="w-full text-sm">
+              <TableFrame maxHeight="none">
+                <NativeTable gridId="profit-client-2">
                   <thead className={STICKY_HEAD}>
                     <tr className="text-left">
                       <th className="p-2">Dönem</th>
@@ -414,7 +415,7 @@ export function ProfitSettingsClient() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </NativeTable>
               </TableFrame>
             )}
           </div>

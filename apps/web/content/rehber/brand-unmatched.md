@@ -23,7 +23,7 @@ Tablonun üstünde toplam kart sayısı ve son 7 günde bulunan yeni kart sayıs
 - **Değerlendirme**: kartın değerlendirme sayısı.
 - **Satıcı**: son başarılı bakışta kartı satan var mı: **satılıyor**, **satan yok** ya da **bakılmadı**.
 - **İlk görülme**: kartın ilk bulunduğu zaman. Son 7 gün içindeyse yanında **yeni** yazar.
-- **Öneri**: kartın barkodu bir stok ürününüzün barkoduyla aynıysa o ürün önerilir. Adet çarpanını yazıp **Bağla**'ya basınca kart ürüne bağlanır ve fiyat aralığıyla izlenmeye başlar. Barkod eşleşmesi yoksa aynı sütunda **Stok ürünü** seçicisi çıkar: ürünü seçin, adet çarpanını yazın ve **Ürüne bağla**'ya basın. Çarpan boş gelir; tek ürünse 1, 3'lü paketse 3 yazın. Hiç stok ürününüz yoksa [Marka Stok](/rehber/brand-products) ekranına yönlendirilirsiniz.
+- **Öneri**: kartın barkodu bir stok ürününüzün barkoduyla aynıysa o ürün önerilir. Adet çarpanını yazıp **Bağla**'ya basınca kart ürüne bağlanır ve fiyat aralığıyla izlenmeye başlar. Barkod eşleşmesi yoksa aynı sütunda **Stok ürünü** seçicisi çıkar: ürünü seçin, adet çarpanını yazın ve **Ürüne bağla**'ya basın. Çarpan boş gelir; tek ürünse 1, 3'lü paketse 3 yazın. Hiç stok ürününüz yoksa [Ürünler](/rehber/brand-products) ekranına yönlendirilirsiniz.
 
 Sistem kartı ürüne adına bakarak kendiliğinden bağlamaz. Barkod da yalnızca bir öneridir: barkod, iki sayfanın aynı ürünü anlattığını söyler ama pakette kaç adet olduğunu söylemez. Çarpanı siz yazarsınız.
 

@@ -1,0 +1,435 @@
+// @vitest-environment node
+import { expect, it } from 'vitest';
+import { sql } from 'drizzle-orm';
+import {
+  createDb,
+  runMigrations,
+  configRepo,
+  competitorSellersRepo,
+  brandProductsRepo,
+  trackedProductsRepo,
+  newId,
+  sellerIdentitiesRepo,
+  watchedBrandsRepo,
+} from '@buybox/db';
+import { recent } from '@/components/brand-date/dates';
+import { GET as overview } from '@/app/api/brand-reports/overview/route';
+import { GET as sellerPeriod } from '@/app/api/brand-reports/seller-period/route';
+import { GET as trackedOptions } from '@/app/api/tracked-products/sellers/route';
+import { GET as trackedCategories } from '@/app/api/tracked-products/categories/route';
+import { GET as trackedList } from '@/app/api/tracked-products/route';
+import { routeContext, signIn, withCookie } from '@/lib/server/auth/test-auth';
+import { GET as sellerReport, POST as pair } from '@/app/api/brand-reports/sellers/route';
+import { GET as sellerDetail } from '@/app/api/competitors/sellers/[marketplace]/[ref]/route';
+import { GET as trackedDetail } from '@/app/api/tracked-products/[id]/route';
+import { productRow } from './listings-data';
+import { matches, readFilters } from './column-values';
+import { queueNewSellerIdentities } from '../../../../../../packages/jobs/dist/pipeline/discover-seller-identities.js';
+
+const url = process.env.BRAND_DISPOSABLE_PG;
+it.skipIf(!url)(
+  'keeps linked cards in the brand period, returns unit PSF and checks each first tracked seller once',
+  async () => {
+    if (!url || new URL(url).hostname !== '127.0.0.1' || new URL(url).pathname !== '/brand_grid_qa')
+      throw Error('Disposable local test database required');
+    const db = createDb(url);
+    if (db.dialect !== 'postgres') throw Error('Postgres expected');
+    const env = { ...process.env };
+    try {
+      const precheck = await db.db.execute(
+        sql`select count(*)::int as n from pg_tables where schemaname='public'`,
+      );
+      expect(precheck.rows[0]?.n).toBe(0);
+      await runMigrations(db);
+      process.env.DATABASE_URL = url;
+      process.env.SECRET_STORE_KEY = 'test-key';
+      const cookie = await signIn(db);
+      const request = (path: string, body?: unknown) =>
+        withCookie(
+          new Request(
+            'http://localhost' + path,
+            body
+              ? {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify(body),
+                }
+              : {},
+          ),
+          cookie,
+        );
+      const now = Date.now() - 10000;
+      await watchedBrandsRepo.createWatchedBrandGroup(db, {
+        id: 'group',
+        name: 'Acana',
+        note: null,
+        createdAt: now,
+        updatedAt: now,
+      });
+      const brand = {
+        id: 'acana-ty',
+        groupId: 'group',
+        marketplaceCode: 'trendyol',
+        label: 'Acana',
+        brandRef: 'acana',
+        searchTerm: null,
+        isActive: true,
+        isOwnBrand: true,
+        lastSweptAt: null,
+        lastSweepProductCount: null,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await brandProductsRepo.insertBrandProduct(db, {
+        id: 'stock',
+        name: 'Örnek kedi maması',
+        referencePrice: 10000n,
+        minPrice: null,
+        maxPrice: null,
+        barcode: '01234',
+        referencePriceSource: null,
+        unitPrice: null,
+        desi: null,
+        source: 'manual',
+        createdAt: now,
+        updatedAt: now,
+      });
+      for (const market of ['trendyol', 'hepsiburada'] as const) {
+        const ty = market === 'trendyol',
+          ref = ty ? 't1' : 'h1';
+        await configRepo.upsertMarketplace(db, {
+          code: market,
+          displayName: market,
+          enabled: true,
+          merchantRef: null,
+          createdAt: now,
+          updatedAt: now,
+        });
+        if (ty) await watchedBrandsRepo.createWatchedBrand(db, brand);
+        const account = {
+          id: newId(),
+          marketplaceCode: market,
+          sellerRef: ref,
+          sellerName: 'PETNOSSA',
+          seenAt: now,
+        };
+        // HB already exists as a competitor before its first tracked offer.
+        if (!ty) await competitorSellersRepo.recordSeenSellers(db, [{ ...account, seenAt: now - 60000 }]);
+        await trackedProductsRepo.addTrackedProduct(db, {
+          id: market,
+          marketplaceCode: market,
+          productRef: ref,
+          productUrl: 'https://example.invalid/' + ref,
+          label: 'Mama',
+          categoryName: 'Mama',
+          categoryRef: 'food',
+          isActive: true,
+          addedAt: now,
+          watchedBrandId: ty ? brand.id : null,
+        });
+        expect(
+          (
+            await brandProductsRepo.linkCard(db, {
+              id: 'link-' + ref,
+              brandProductId: 'stock',
+              trackedProductId: market,
+              unitMultiplier: 1,
+              isPrimary: true,
+              linkSource: 'manual',
+              linkedAt: now,
+            })
+          ).ok,
+        ).toBe(true);
+        for (const [i, price] of (ty ? [7000n, 8000n, 12000n] : [6500n, 7500n, 10500n]).entries()) {
+          const observedAt = now + i * 1000;
+          await trackedProductsRepo.recordTrackedProductLook(db, {
+            trackedProductId: market,
+            observedAt,
+            offersHash: market + i,
+            rows: [
+              {
+                id: newId(),
+                trackedProductId: market,
+                observedAt,
+                status: 'ok',
+                rank: 1,
+                sellerName: 'PETNOSSA',
+                sellerRef: ref,
+                price,
+                finalPrice: null,
+                offeredStock: ty ? null : 8,
+              },
+            ],
+          });
+        }
+        const seen = [ty ? account : { ...account, id: newId() }];
+        await competitorSellersRepo.recordSeenSellers(db, seen);
+        // Replaying only a later scan on an old database must not start a backfill.
+        const receipt = 'brand.identity.checked.' + account.id;
+        await queueNewSellerIdentities(db, seen, now + 2000);
+        expect(await configRepo.getAppSetting(db, receipt)).toBeUndefined();
+        await Promise.all([
+          queueNewSellerIdentities(db, [...seen, ...seen], now),
+          queueNewSellerIdentities(db, seen, now),
+        ]);
+        expect(await configRepo.getAppSetting(db, receipt)).toMatchObject({ value: 'true' });
+        expect(
+          (
+            await db.db.execute(sql`SELECT count(*)::int AS n FROM job_queue
+          WHERE job_name='ResolveSellerIdentity' AND payload::jsonb->>'marketplaceCode'=${market}
+          AND payload::jsonb->>'sellerRef'=${ref}`)
+          ).rows[0]?.n,
+        ).toBe(1);
+        const again = [{ ...seen[0]!, id: newId() }];
+        await competitorSellersRepo.recordSeenSellers(db, again);
+        await queueNewSellerIdentities(db, again, now);
+        await sellerIdentitiesRepo.upsertSellerIdentity(db, {
+          id: newId(),
+          competitorSellerId: account.id,
+          officialName: 'Örnek Ltd.',
+          taxNumber: '1234567890',
+          taxOffice: null,
+          registeredEmailAddress: null,
+          address: null,
+          cityName: null,
+          countryName: null,
+          listings: [],
+          sourceUrl: 'https://example.invalid',
+          parserVersion: 'test',
+          resolvedAt: now,
+        });
+      }
+      expect(
+        (
+          await db.db.execute(
+            sql`SELECT count(*)::int as n FROM job_queue WHERE job_name='ResolveSellerIdentity'`,
+          )
+        ).rows[0]?.n,
+      ).toBe(2);
+      const list = await trackedList(request('/api/tracked-products'), routeContext());
+      expect(list.status).toBe(200);
+      expect((await list.json()).products).toEqual([
+        expect.objectContaining({ brandProduct: expect.objectContaining({ unitPsf: '10000' }) }),
+        expect.objectContaining({ brandProduct: expect.objectContaining({ unitPsf: '10000' }) }),
+      ]);
+      const range = new URLSearchParams(recent(3)).toString();
+      const panel = async (filter: string) => {
+        const res = await overview(request('/api/brand-reports/overview?' + range + filter), routeContext());
+        expect(res.status).toBe(200);
+        return res.json();
+      };
+      const hb = '&market=hepsiburada&brand=Acana';
+      const report = await panel(hb);
+      expect(report.cards).toEqual([
+        expect.objectContaining({ id: 'hepsiburada', brand: 'Acana', price: '10500' }),
+      ]);
+      expect(report.cohorts.active).toEqual([
+        [expect.objectContaining({ ref: 'h1', market: 'hepsiburada' })],
+      ]);
+      expect(report.cuts).toEqual([expect.objectContaining({ product: 'hepsiburada', ref: 'h1' })]);
+      const counts = await sellerPeriod(
+        request('/api/brand-reports/seller-period?' + range + hb),
+        routeContext(),
+      );
+      expect(await counts.json()).toMatchObject({ active: 1 });
+      const both = await panel('&brand=Acana');
+      expect(both.cards).toHaveLength(2);
+      expect(both.cohorts.active).toHaveLength(1);
+      expect((await panel('&brand=Unknown')).cards).toHaveLength(0);
+      expect((await trackedProductsRepo.getTrackedProduct(db, 'hepsiburada'))?.watchedBrandId).toBeNull();
+      const products = await brandProductsRepo.queryBrandProducts(db, { offset: 0, limit: 30 });
+      expect(products.total).toBe(1);
+      const result = await productRow(products.rows[0]!, now + 1000, now + 2000);
+      expect(result.lanes.map((l) => l.market)).toEqual(['Hepsiburada', 'Trendyol']);
+      expect(result.lanes.map((l) => l.detail?.buyboxPrice)).toEqual(['10500', '12000']);
+      expect(result.lanes[1]?.deviation).toBeCloseTo(0.2);
+      expect(result.lanes[0]?.deviation).toBeCloseTo(1 / 6);
+      expect(matches(result, readFilters(JSON.stringify({ name: ' ORNEK ', price: 'trendyol' })))).toBe(true);
+      const history = await productRow(products.rows[0]!, now + 1000, now + 1000);
+      expect(history.lanes[1]?.deviation).toBeCloseTo(0.5);
+      const response = await sellerReport(request('/api/brand-reports/sellers'), routeContext());
+      expect(response.status).toBe(200);
+      const payload = await response.json();
+      expect(payload.sellers).toHaveLength(2);
+      expect(payload.sellers[0].autoKey).toBeTruthy();
+      expect(payload.sellers[0].autoKey).toBe(payload.sellers[1].autoKey);
+      // PETNOSSA is automatically matched. No manual group has been created yet.
+      const lookup = async (qs: string) => {
+        const res = await trackedList(request('/api/tracked-products?' + qs), routeContext());
+        expect(res.status).toBe(200);
+        return res.json();
+      };
+      const brandFilter = 'watchedBrandId=acana-ty';
+      expect(await lookup(brandFilter + '&limit=1')).toMatchObject({ total: 2 });
+      const hbList = await lookup(brandFilter + '&marketplaceCode=hepsiburada');
+      expect(hbList.products).toMatchObject([
+        { id: 'hepsiburada', watchedBrandId: null, brandName: 'Acana' },
+      ]);
+      const exportResult = await trackedList(
+        request('/api/tracked-products?' + brandFilter + '&format=csv'),
+        routeContext(),
+      );
+      expect((await exportResult.text()).trim().split('\n')).toHaveLength(3);
+      const scopedReport = async (scope: string) => {
+        const res = await sellerReport(
+          request('/api/brand-reports/sellers?marketplaceCode=hepsiburada&' + scope),
+          routeContext(),
+        );
+        expect(res.status).toBe(200);
+        return res.json();
+      };
+      for (const scope of [brandFilter, 'groupId=group']) {
+        const filtered = await scopedReport(scope);
+        expect(filtered.sellers).toMatchObject([
+          {
+            sellerRef: 'h1',
+            sellerName: 'PETNOSSA',
+            productCount: 1,
+            buyboxCount: 3,
+            verdict: null,
+          },
+        ]);
+        expect(filtered.sellers[0].avgDeviationPct).toBeCloseTo(-55 / 3);
+        expect(filtered.buybox.totalLooks).toBe(3);
+      }
+      expect((await scopedReport('groupId=absent')).sellers).toEqual([]);
+      const options = await trackedOptions(
+        request('/api/tracked-products/sellers?' + brandFilter),
+        routeContext(),
+      );
+      expect((await options.json()).sellers).toHaveLength(2);
+      const categories = await trackedCategories(
+        request('/api/tracked-products/categories?' + brandFilter),
+        routeContext(),
+      );
+      expect((await categories.json()).categories).toMatchObject([{ ref: 'food', productCount: 2 }]);
+      // Job scopes remain explicit even when the screen recognises the linked card.
+      expect(
+        (
+          await trackedProductsRepo.queryTrackedProducts(db, {
+            watchedBrandId: brand.id,
+            limit: 30,
+            offset: 0,
+          })
+        ).total,
+      ).toBe(1);
+      for (const [marketplace, ref] of [
+        ['trendyol', 't1'],
+        ['hepsiburada', 'h1'],
+      ] as const) {
+        const detail = await sellerDetail(
+          request('/api/competitors/sellers/' + marketplace + '/' + ref + '?' + brandFilter),
+          routeContext({ marketplace, ref }),
+        );
+        const body = await detail.json();
+        expect(body.group).toBeNull();
+        expect(body.automaticStores).toHaveLength(2);
+        expect(body.trackedProducts).toHaveLength(2);
+        expect(body.trackedProducts).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ marketplaceCode: 'trendyol', sellerMean: '9000' }),
+            expect.objectContaining({ marketplaceCode: 'hepsiburada', sellerMean: '8167' }),
+          ]),
+        );
+      }
+      const auto = await trackedDetail(
+        request('/api/tracked-products/trendyol'),
+        routeContext({ id: 'trendyol' }),
+      );
+      expect((await auto.json()).sellers[0].current).toMatchObject({
+        offeredStock: 8,
+        stockFromHepsiburada: true,
+      });
+      const bounded = await trackedDetail(
+        request('/api/tracked-products/trendyol?view=price-history&' + range),
+        routeContext({ id: 'trendyol' }),
+      );
+      expect((await bounded.json()).sellers[0].current).toMatchObject({
+        offeredStock: null,
+        stockFromHepsiburada: false,
+      });
+      const match = async (action: string) =>
+        pair(request('/api/brand-reports/sellers', { action, ty: 't1', hb: 'h1' }), routeContext());
+      expect((await match('link')).status).toBe(200);
+      const seller = await sellerDetail(
+        request('/api/competitors/sellers/trendyol/t1'),
+        routeContext({ marketplace: 'trendyol', ref: 't1' }),
+      );
+      expect(seller.status).toBe(200);
+      const card = await trackedDetail(
+        request('/api/tracked-products/trendyol'),
+        routeContext({ id: 'trendyol' }),
+      );
+      expect(card.status).toBe(200);
+      expect((await card.json()).sellers[0].current).toMatchObject({
+        offeredStock: 8,
+        stockFromHepsiburada: true,
+      });
+      expect((await match('unlink')).status).toBe(200);
+      expect((await competitorSellersRepo.getCompetitorSeller(db, 'trendyol', 't1'))?.groupId).toBeNull();
+
+      // Never override a direct assignment or infer a brand from conflicting linked cards.
+      await watchedBrandsRepo.createWatchedBrand(db, {
+        ...brand,
+        id: 'other-hb',
+        marketplaceCode: 'hepsiburada',
+        label: 'Other',
+        brandRef: 'other',
+      });
+      await db.db.execute(
+        sql`UPDATE tracked_products SET watched_brand_id='other-hb' WHERE id='hepsiburada'`,
+      );
+      expect((await panel(hb)).cards).toHaveLength(0);
+      expect((await panel('&brand=Other')).cards).toHaveLength(1);
+      expect((await lookup(brandFilter)).total).toBe(1);
+      expect((await scopedReport(brandFilter)).sellers).toHaveLength(0);
+      await trackedProductsRepo.addTrackedProduct(db, {
+        id: 'ambiguous',
+        marketplaceCode: 'hepsiburada',
+        productRef: 'h2',
+        productUrl: 'https://example.invalid/h2',
+        label: 'Mama',
+        isActive: true,
+        addedAt: now,
+      });
+      expect(
+        (
+          await brandProductsRepo.linkCard(db, {
+            id: 'link-h2',
+            brandProductId: 'stock',
+            trackedProductId: 'ambiguous',
+            unitMultiplier: 2,
+            isPrimary: false,
+            linkSource: 'manual',
+            linkedAt: now,
+          })
+        ).ok,
+      ).toBe(true);
+      expect((await panel('&market=hepsiburada')).cards).toContainEqual(
+        expect.objectContaining({ id: 'ambiguous', brand: 'Markasız' }),
+      );
+      expect((await panel(hb)).cards).toHaveLength(0);
+      expect((await lookup(brandFilter)).total).toBe(1);
+      expect((await lookup('watchedBrandId=other-hb')).total).toBe(1);
+      // A competitor's brand alone must never be inferred as our own.
+      await db.db.execute(sql`UPDATE watched_brands SET is_own_brand=false WHERE id='other-hb'`);
+      await db.db.execute(sql`UPDATE tracked_products SET watched_brand_id=NULL WHERE id='trendyol'`);
+      const unbranded = await panel('');
+      expect(unbranded.cards).toHaveLength(2);
+      expect((await lookup('watchedBrandId=other-hb')).total).toBe(1);
+      expect(unbranded.cards).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: 'ambiguous', brand: 'Markasız' }),
+          expect.objectContaining({ id: 'trendyol', brand: 'Markasız' }),
+        ]),
+      );
+    } finally {
+      await db.close();
+      await globalThis.__buyboxAppDb?.close();
+      globalThis.__buyboxAppDb = undefined;
+      globalThis.__buyboxAppDbUrl = undefined;
+      process.env = { ...env };
+    }
+  },
+  30000,
+);

@@ -1,3 +1,4 @@
+import { matchedSellerStocks } from '@/lib/server/hepsiburada-stock';
 /**
  * Tracked-product detail (doc 06 §12.2's detail-screen entry, customer feedback 2026-08-25):
  * every seller on a watched product, their prices and their stock, plus how those moved.
@@ -96,6 +97,8 @@ async function getHandler(request: Request, { params }: { params: Promise<{ id: 
     }
   }
   const sellers = seriesBySeller(sellerRows, latestLook?.observedAt ?? null);
+  const projected = bounded ? new Map<string,number>() : await matchedSellerStocks(appDb, product, stock,
+    sellers.flatMap(s => s.current && s.sellerRef ? [s.sellerRef] : []));
 
   return NextResponse.json({
     product: {
@@ -138,8 +141,8 @@ async function getHandler(request: Request, { params }: { params: Promise<{ id: 
             rank: s.current.rank,
             price: s.current.price?.toString() ?? null,
             finalPrice: s.current.finalPrice?.toString() ?? null,
-            offeredStock: s.current.offeredStock,
-            stockFromHepsiburada: false,
+            offeredStock: s.current.offeredStock ?? projected.get(s.sellerRef ?? "") ?? null,
+            stockFromHepsiburada: s.current.offeredStock == null && projected.has(s.sellerRef ?? ""),
             sellerRating: s.current.sellerRating,
             dispatchTime: s.current.dispatchTime,
             hasPromotion: s.current.hasPromotion,

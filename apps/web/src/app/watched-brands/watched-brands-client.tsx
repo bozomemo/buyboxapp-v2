@@ -1,6 +1,7 @@
 'use client';
 
 import { Help } from '@/components/field-help';
+import { NativeTable } from '@/components/native-table/native-table';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -8,7 +9,6 @@ import {
   ResizableTh,
   STICKY_HEAD,
   TableFrame,
-  resizableTableStyle,
   useColumnPrefs,
   type ColumnDef,
 } from '@/components/table';
@@ -78,9 +78,6 @@ interface WatchedBrandGroup {
 
 type ColumnId =
   'brand' | 'marketplace' | 'selectors' | 'type' | 'products' | 'noSeller' | 'lastSwept' | 'status';
-
-/** Fixed trailing width for the un-resizable "Şimdi tara / Kaldır" actions column. */
-const ACTIONS_COL_WIDTH = 170;
 
 const COLUMN_DEFS: ColumnDef<ColumnId>[] = [
   { id: 'brand', label: 'Marka', defaultWidth: 160 },
@@ -686,11 +683,8 @@ export function WatchedBrandsClient() {
             </PermissionFieldset>
           }
         >
-          <TableFrame>
-            <table
-              className="w-full text-sm"
-              style={resizableTableStyle(COLUMN_DEFS, columns, ACTIONS_COL_WIDTH)}
-            >
+          <TableFrame maxHeight="none">
+            <NativeTable gridId="watched-brands-client-1">
               <thead
                 className={`${STICKY_HEAD} bg-(--color-hover) text-left text-xs uppercase text-(--color-muted)`}
               >
@@ -782,7 +776,7 @@ Başlatılsın mı?`}
                   </tr>
                 )}
               </tbody>
-            </table>
+            </NativeTable>
           </TableFrame>
         </Section>
       ))}

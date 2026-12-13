@@ -310,46 +310,6 @@ describe('TrackedProductsClient', () => {
 });
 
 // Review 2026-11-25: a duplicate link was refused with no way to reach the product it duplicates.
-it('submits the chosen Hepsiburada SKU and clears choices when the link changes', async () => {
-  const parent = 'https://www.hepsiburada.com/acana-pm-HB00000ZOHP8';
-  const choices = [
-    { sku: 'HBV1', label: '1,8 kg', url: 'https://www.hepsiburada.com/acana-p-HBV1' },
-    { sku: 'HBV2', label: '4 kg', url: 'https://www.hepsiburada.com/acana-p-HBV2' },
-  ];
-  const submitted: string[] = [];
-  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    if (init?.method === 'POST') {
-      const { link } = JSON.parse(String(init.body)) as { link: string };
-      submitted.push(link);
-      if (link === choices[0]!.url) {
-        return Response.json({ error: 'Zaten ekli.', existingId: 'tp-1' }, { status: 409 });
-      }
-      return link === parent
-        ? Response.json({ error: 'Varyant seçin.', choices }, { status: 422 })
-        : Response.json({ ok: true });
-    }
-    const path = String(input).split('?')[0]!;
-    return Response.json(path === '/api/tracked-products' ? { products: [], total: 0 } :
-      { groups: [], marketplaces: [], categories: [], sellers: [], products: [] });
-  }));
-  render(<TrackedProductsClient />);
-  fireEvent.click(await screen.findByRole('button', { name: '+ Link ile ekle' }));
-  const input = screen.getByLabelText('Ürün linki');
-  fireEvent.change(input, { target: { value: parent } });
-  fireEvent.click(screen.getByRole('button', { name: 'Ekle' }));
-  await screen.findByRole('list', { name: 'Varyantlar' });
-  fireEvent.change(input, { target: { value: '' } });
-  expect(screen.queryByRole('list', { name: 'Varyantlar' })).toBeNull();
-  fireEvent.change(input, { target: { value: parent } });
-  fireEvent.click(screen.getByRole('button', { name: 'Ekle' }));
-  fireEvent.click(await screen.findByRole('button', { name: '1,8 kg · HBV1' }));
-  const existing = await screen.findByRole('link', { name: 'Listedeki ürünü aç' });
-  expect(existing.getAttribute('href')).toBe('/tracked-products/tp-1');
-  fireEvent.click(await screen.findByRole('button', { name: '4 kg · HBV2' }));
-  await waitFor(() => expect(screen.queryByRole('list', { name: 'Varyantlar' })).toBeNull());
-  expect(submitted).toEqual([parent, parent, choices[0]!.url, choices[1]!.url]);
-});
-
 describe('adding a link that is already tracked', () => {
   it('links to the product already in the list', async () => {
     const products = { products: [], total: 1234 };

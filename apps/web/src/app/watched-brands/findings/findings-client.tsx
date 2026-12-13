@@ -1,4 +1,7 @@
 'use client';
+import { NativeTable } from '@/components/native-table/native-table';
+import { DateFilter } from '@/components/brand-date/date-filter';
+import { recent, bounds } from '@/components/brand-date/dates';
 
 import { Help } from '@/components/field-help';
 import Link from 'next/link';
@@ -11,7 +14,6 @@ import {
   LoadingState,
   PageHeader,
   Section,
-  SegmentedFilter,
   StatCard,
   TextInput,
   TONE_BOX,
@@ -232,9 +234,6 @@ const THRESHOLD_FIELDS: { key: keyof Thresholds; label: string; unit: string; he
   },
 ];
 
-function daysAgo(n: number): number {
-  return Date.now() - n * 24 * 60 * 60 * 1000;
-}
 
 /** Bulgunun tek cümlelik gövdesi. Sayılar burada, çünkü her tür farklı sayı taşır. */
 function describe(f: Finding): React.ReactNode {
@@ -336,7 +335,7 @@ const BASIS_CLASS: Record<FindingBasis, string> = {
 /** Bir bulgu satırı — kartın kendisi, dayanağı ne olursa olsun aynı biçimde. */
 function FindingRow({
   finding,
-  sinceMs,
+  sinceMs, untilMs,
   brandId,
   isOpen,
   onToggleEvidence,
@@ -344,7 +343,7 @@ function FindingRow({
   evidenceLoading,
 }: {
   finding: Finding;
-  sinceMs: number;
+  sinceMs: number; untilMs:number;
   brandId: string;
   isOpen: boolean;
   onToggleEvidence: (f: Finding) => void;
@@ -368,7 +367,7 @@ function FindingRow({
                    under. The seller page shows both archives; without the scope the operator
                    arrived at that firm's whole footprint and had to rebuild the filter that
                    produced the alert they had just clicked. */
-                href={`/competitors/sellers/${f.subject.marketplaceCode}/${encodeURIComponent(f.subject.sellerRef)}?sinceMs=${sinceMs}${brandId ? `&watchedBrandId=${encodeURIComponent(brandId)}` : ''}`}
+                href={`/competitors/sellers/${f.subject.marketplaceCode}/${encodeURIComponent(f.subject.sellerRef)}?sinceMs=${sinceMs}&untilMs=${untilMs}${brandId ? `&watchedBrandId=${encodeURIComponent(brandId)}` : ''}`}
               >
                 {f.subject.name || f.subject.sellerRef}
               </Link>
@@ -417,7 +416,7 @@ function FindingRow({
                 {/* Bulgunun kendi satırı değil, **bakışın tamamı**: “piyasanın altında” diğer
                     satırlar hakkında bir cümledir, yanında karşılaştıracak bir şey olmayan tek
                     bir fiyat ne doğrular ne yalanlar. */}
-                <table className="w-full text-xs">
+                <NativeTable gridId="findings-client-1">
                   <thead className="text-left text-(--color-muted)">
                     <tr>
                       <th className="py-1 pr-2">Sıra</th>
@@ -455,7 +454,7 @@ function FindingRow({
                       );
                     })}
                   </tbody>
-                </table>
+                </NativeTable>
                 {(() => {
                   const pageUrl = marketplaceProductUrl(look.marketplaceCode, look.productUrl);
                   return pageUrl ? (
@@ -504,8 +503,8 @@ function UnlistedSummary({ findings }: { findings: Finding[] }) {
         </Link>{' '}
         ekranında karar verebilirsiniz.
       </p>
-      <TableFrame maxHeight="40vh">
-        <table className="w-full text-xs">
+      <TableFrame maxHeight="none">
+        <NativeTable gridId="findings-client-2">
           <thead className={`${STICKY_HEAD} text-left text-(--color-muted)`}>
             <tr>
               <th className="px-2 py-1">Satıcı</th>
@@ -535,7 +534,7 @@ function UnlistedSummary({ findings }: { findings: Finding[] }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </NativeTable>
       </TableFrame>
     </section>
   );
@@ -553,7 +552,7 @@ function FindingGroup({
   title,
   hint,
   findings,
-  sinceMs,
+  sinceMs, untilMs,
   brandId,
   openId,
   onToggleEvidence,
@@ -564,7 +563,7 @@ function FindingGroup({
   title: string;
   hint: string;
   findings: Finding[];
-  sinceMs: number;
+  sinceMs: number; untilMs:number;
   brandId: string;
   openId: string | null;
   onToggleEvidence: (f: Finding) => void;
@@ -588,7 +587,7 @@ function FindingGroup({
           <FindingRow
             key={f.id}
             finding={f}
-            sinceMs={sinceMs}
+            sinceMs={sinceMs} untilMs={untilMs}
             brandId={brandId}
             isOpen={openId === f.id}
             onToggleEvidence={onToggleEvidence}
@@ -602,11 +601,8 @@ function FindingGroup({
 }
 
 export function FindingsClient() {
-  // The period is held as its day count, not as the computed start: `daysAgo` reads the clock, so
-  // an option value computed again on the next render never equals the stored start, and the
-  // filter showed no selection at all (review 2026-11-03). `sinceMs` is computed once, on choice.
-  const [periodDays, setPeriodDays] = useState('30');
-  const [sinceMs, setSinceMs] = useState(() => daysAgo(30));
+  const [range,setRange]=useState(()=>recent());
+  const {sinceMs,untilMs}=bounds(range);
   const [brandId, setBrandId] = useState('');
   const [report, setReport] = useState<Report | null>(null);
   const [loading, setLoading] = useState(false);
@@ -626,7 +622,7 @@ export function FindingsClient() {
     setLoading(true);
     setError(null);
     setOpenId(null);
-    const params = new URLSearchParams({ sinceMs: String(sinceMs) });
+    const params = new URLSearchParams({ sinceMs: String(sinceMs), untilMs:String(untilMs) });
     if (brandId) params.set('watchedBrandId', brandId);
     fetch(`/api/brand-reports/findings?${params}`)
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error('Bulgular yüklenemedi.'))))
@@ -641,7 +637,7 @@ export function FindingsClient() {
       })
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false));
-  }, [sinceMs, brandId]);
+  }, [untilMs,sinceMs, brandId]);
 
   useEffect(load, [load]);
 
@@ -655,7 +651,7 @@ export function FindingsClient() {
       setOpenId(finding.id);
       setEvidence(null);
       setEvidenceLoading(true);
-      const params = new URLSearchParams({ sinceMs: String(sinceMs) });
+      const params = new URLSearchParams({ sinceMs: String(sinceMs), untilMs:String(untilMs) });
       if (finding.subject.kind === 'seller') {
         params.set('marketplaceCode', finding.subject.marketplaceCode);
         params.set('sellerRef', finding.subject.sellerRef);
@@ -668,7 +664,7 @@ export function FindingsClient() {
         .catch(() => setEvidence([]))
         .finally(() => setEvidenceLoading(false));
     },
-    [openId, sinceMs],
+    [openId, sinceMs,untilMs],
   );
 
   const saveThresholds = useCallback(async () => {
@@ -788,19 +784,7 @@ export function FindingsClient() {
             </label>
             <div className="text-sm">
               <span className="mb-1 block text-(--color-muted)">Dönem</span>
-              <SegmentedFilter
-                label="Dönem"
-                value={periodDays}
-                onChange={(v) => {
-                  setPeriodDays(v);
-                  setSinceMs(daysAgo(Number(v)));
-                }}
-                options={[
-                  { value: '7', label: 'Son 7 gün' },
-                  { value: '30', label: 'Son 30 gün' },
-                  { value: '90', label: 'Son 90 gün' },
-                ]}
-              />
+              <DateFilter range={range} onChange={setRange}/>
             </div>
             <Button
               variant="secondary"
@@ -921,7 +905,7 @@ export function FindingsClient() {
                     <p>
                       {report.context.referencePrice.productsWithPrice === 0 ? (
                         <>
-                          Tavsiye fiyatı girilmediği için fiyat kontrolü yapılamıyor. <Link className="underline" href="/brand/products">Stoktan fiyat yükleyin</Link>.
+                          Tavsiye fiyatı girilmediği için fiyat kontrolü yapılamıyor. <Link className="underline" href="/brand/products">Ürünler ekranından fiyat yükleyin</Link>.
                         </>
                       ) : (
                         <>
@@ -1033,7 +1017,7 @@ export function FindingsClient() {
                       title={labelOf(FINDING_BASIS_LABELS, 'stated')}
                       hint="Kaydettiğiniz kurallara veya doğrudan gözleme dayanır."
                       findings={visibleStated}
-                      sinceMs={sinceMs}
+                      sinceMs={sinceMs} untilMs={untilMs}
                       brandId={brandId}
                       openId={openId}
                       onToggleEvidence={openEvidence}
@@ -1045,7 +1029,7 @@ export function FindingsClient() {
                       title={labelOf(FINDING_BASIS_LABELS, 'measured')}
                       hint="Döneme ve eşiklere göre değişir. Piyasa farkı, satıcının aynı üründeki ortalama fiyata göre farkıdır."
                       findings={visibleMeasured}
-                      sinceMs={sinceMs}
+                      sinceMs={sinceMs} untilMs={untilMs}
                       brandId={brandId}
                       openId={openId}
                       onToggleEvidence={openEvidence}

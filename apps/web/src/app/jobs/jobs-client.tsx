@@ -1,4 +1,5 @@
 'use client';
+import { NativeTable } from '@/components/native-table/native-table';
 
 import { Help } from '@/components/field-help';
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
@@ -933,16 +934,16 @@ export function JobsClient() {
           )}
         </div>
         <TableFrame>
-          <table className="w-full text-sm">
+          <NativeTable gridId="jobs-client-table-1" className="w-full text-sm">
             <thead className={`${STICKY_HEAD} text-left text-xs uppercase text-(--color-muted)`}>
               <tr>
                 <th className="px-3 py-2">İş</th>
                 <th className="px-3 py-2">Durum</th>
-                <th className="px-3 py-2">Sıklık</th>
+                <th className="px-3 py-2" style={{ width: 332 }} data-kind="number">Sıklık (sn)</th>
                 <th className="px-3 py-2">Son Çalışma</th>
                 <th className="px-3 py-2">Sonraki Çalışma</th>
                 <th className="px-3 py-2">Etkin<Help label="Etkin" text="Açık olan işler belirlenen sıklıkta çalışır. Genel durdurma tüm zamanlamaların önüne geçer." /></th>
-                <th className="px-3 py-2">Şimdi Çalıştır</th>
+                <th className="px-3 py-2" style={{ width: 322 }} data-kind="none">Şimdi Çalıştır</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-(--color-border)">
@@ -970,18 +971,18 @@ export function JobsClient() {
                         <span className="text-(--color-muted)">Boşta</span>
                       )}
                     </td>
-                    <td className="px-3 py-2">
+                    <td className="px-3 py-2" data-value={job.cadenceMs == null ? "" : job.cadenceMs / 1000}>
                       {job.cadenceMs === null ? (
                         <span className="text-(--color-muted)">{formatCadence(job.cadenceMs)}</span>
                       ) : (
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 [&_button]:shrink-0">
                           <PermissionFieldset permission="settings.manage">
                           <TextInput
                             type="number"
                             min={10}
                             step={1}
                             aria-label={`${job.label} sıklığı (saniye)`}
-                            className="w-20"
+                            className="w-28 max-w-full"
                             value={cadenceDraft[job.jobName] ?? String(Math.round(job.cadenceMs / 1000))}
                             onChange={(e) =>
                               setCadenceDraft((prev) => ({ ...prev, [job.jobName]: e.target.value }))
@@ -1087,11 +1088,11 @@ export function JobsClient() {
                       )}
                     </td>
                     <td className="px-3 py-2">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2 [&_button]:shrink-0">
                         {job.perMarketplace && (
                           <Select
                             aria-label={`${job.label} pazaryeri`}
-                            className="h-8!"
+                            className="h-8! max-w-full"
                             value={selectedMarketplace[job.jobName] ?? marketplaces[0]?.code ?? ''}
                             onChange={(e) =>
                               setSelectedMarketplace((prev) => ({ ...prev, [job.jobName]: e.target.value }))
@@ -1147,7 +1148,7 @@ export function JobsClient() {
                 </Fragment>
               ))}
             </tbody>
-          </table>
+          </NativeTable>
         </TableFrame>
         {moduleDisabledCount > 0 && (
           <Button variant="ghost" size="sm" type="button" className="mt-2" onClick={() => setShowModuleDisabledJobs((v) => !v)}>
@@ -1235,7 +1236,7 @@ export function JobsClient() {
           </p>
           <TableFrame maxHeight="50vh">
             <PermissionFieldset permission="settings.manage">
-            <table className="w-full text-sm">
+            <NativeTable gridId="jobs-client-table-2" className="w-full text-sm">
               <thead className={`${STICKY_HEAD} text-left text-xs uppercase text-(--color-muted)`}>
                 <tr>
                   <th className="px-3 py-2">Pazaryeri</th>
@@ -1243,7 +1244,7 @@ export function JobsClient() {
                   <th className="px-3 py-2">Anlık sınır<Help label="Anlık sınır" text="Beklemeden art arda gönderilebilen istek sayısı." /></th>
                   <th className="px-3 py-2">Zaman aşımı (sn)<Help label="Zaman aşımı" text="Tek bir sayfanın yanıt vermesi için beklenecek en uzun süre." /></th>
                   <th className="px-3 py-2">Varsayılan</th>
-                  <th className="px-3 py-2">Kaydet</th>
+                  <th className="px-3 py-2" data-kind="none">Kaydet</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-(--color-border)">
@@ -1338,7 +1339,7 @@ export function JobsClient() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </NativeTable>
             </PermissionFieldset>
           </TableFrame>
         </div>
@@ -1396,22 +1397,22 @@ export function JobsClient() {
         ) : (
           <>
             <TableFrame>
-              <table
+              <NativeTable gridId="jobs-client-table-3"
                 aria-label="Çalışma geçmişi"
                 className="w-full text-sm"
                 style={resizableTableStyle(RUN_HISTORY_COLUMNS, runHistoryColumns)}
-              >
+               pagination={pagedHistory}>
                 <thead className={`${STICKY_HEAD} text-left text-xs uppercase text-(--color-muted)`}>
                   <tr>
                     {visibleRunHistoryColumns.map((d) => (
-                      <ResizableTh key={d.id} id={d.id} prefs={runHistoryColumns} className="px-3 py-2">
+                      <ResizableTh key={d.id} id={d.id} prefs={runHistoryColumns} data-kind={d.id === 'startedAt' ? 'date' : undefined} className="px-3 py-2">
                         {d.label}
                       </ResizableTh>
                     ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-(--color-border)">
-                  {pagedHistory.rows.map((r) => (
+                  {pagedHistory.allRows.map((r) => (
                     <tr key={r.id}>
                       {visibleRunHistoryColumns.map((d) => {
                         if (d.id === 'jobName') {
@@ -1425,14 +1426,14 @@ export function JobsClient() {
                           // Absolute, deliberately: this row is a log entry — the exact instant
                           // is the point (doc 15 §3.3's own carve-out), not staleness at a glance.
                           return (
-                            <td key={d.id} className="px-3 py-2 text-(--color-muted)">
+                            <td key={d.id} className="px-3 py-2 text-(--color-muted)" data-value={r.startedAt}>
                               {formatDateTime(r.startedAt)}
                             </td>
                           );
                         }
                         if (d.id === 'duration') {
                           return (
-                            <td key={d.id} className="px-3 py-2 text-(--color-muted)">
+                            <td key={d.id} className="px-3 py-2 text-(--color-muted)" data-sort-value={r.finishedAt ? r.finishedAt - r.startedAt : ""}>
                               {r.finishedAt ? formatDuration(r.finishedAt - r.startedAt) : '—'}
                             </td>
                           );
@@ -1462,7 +1463,7 @@ export function JobsClient() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </NativeTable>
             </TableFrame>
             <div className="mt-2">
               <Pagination state={pagedHistory} label="çalışma">

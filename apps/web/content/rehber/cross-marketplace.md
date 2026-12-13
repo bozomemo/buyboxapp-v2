@@ -52,6 +52,6 @@ Hiç eşleşme yoksa _Henüz eşleşme yok._ yazar: iki pazaryerinde de barkodu 
 Bazı ürün sayfaları barkod bildirmez. Bu ürünler **Sayfa barkod bildirmedi** satırında sayılır ve eşleşmeye giremez.
 
 **Eşleşmeyi elle kurabilir miyim?**
-Bu ekranda hayır. Kendi ürünlerinizi iki pazaryerindeki kartlara bağlamak için [Marka Stok](/rehber/brand-products) ekranında ürüne her iki kartı da bağlayın.
+Bu ekranda hayır. Kendi ürünlerinizi iki pazaryerindeki kartlara bağlamak için [Ürünler](/rehber/brand-products) ekranında ürüne her iki kartı da bağlayın.
 
 <!-- kaynak: doc 06 §12.4 (Faz 8); api-references §2.14 (meaning only); apps/web/src/app/watched-brands/cross-marketplace/cross-marketplace-client.tsx; lib/labels.ts (MARKETPLACE_LABELS, JOB_LABELS) -->

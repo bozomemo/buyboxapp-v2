@@ -1,5 +1,6 @@
 'use client';
 
+import { NativeTable } from '@/components/native-table/native-table';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Search } from '@/components/icon';
 import { Button, EmptyState, ErrorState, LoadingState, PageHeader, Section, TextInput } from '@/components/ui';
@@ -183,7 +184,7 @@ export function CrossMarketplaceClient() {
 
             {matches.length > 0 && (
               <div className="overflow-x-auto">
-                <table className="min-w-full text-sm">
+                <NativeTable gridId="cross-marketplace-client-1">
                   <thead className="text-left text-xs text-(--color-muted)">
                     <tr>
                       <th className="px-2 py-1">Barkod</th>
@@ -215,7 +216,7 @@ export function CrossMarketplaceClient() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </NativeTable>
               </div>
             )}
           </Section>

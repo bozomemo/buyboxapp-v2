@@ -17,6 +17,7 @@ async function getHandler(request: Request) {
   const categories = await trackedProductsRepo.trackedProductCategories(
     getAppDb(),
     watchedBrandId ?? undefined,
+    Date.now(),
   );
   return NextResponse.json({ categories });
 }

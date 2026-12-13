@@ -1,4 +1,5 @@
 'use client';
+import { NativeTable } from '@/components/native-table/native-table';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -481,7 +482,8 @@ function ImportPanel({ onImported }: { onImported: () => void }) {
       )}
       {preview && (
         <div className="mt-2 max-h-48 overflow-auto text-xs">
-          <table className="w-full">
+          <NativeTable gridId="stock-client-table-1" className="w-full">
+<thead><tr><th>Stok kodu</th><th>Ürün</th><th>Birim maliyet</th><th>Birim stok</th></tr></thead>
             <tbody>
               {preview.map((r, i) => (
                 <tr key={i}>
@@ -492,7 +494,7 @@ function ImportPanel({ onImported }: { onImported: () => void }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </NativeTable>
         </div>
       )}
       {status && (
@@ -914,7 +916,7 @@ function StockTable({
       ) : (
         <div className="space-y-2">
           <TableFrame>
-            <table className="w-full text-sm" style={resizableTableStyle(columnDefs, columns)}>
+            <NativeTable gridId="stock-client-table-2" className="w-full text-sm" style={resizableTableStyle(columnDefs, columns)} pagination={paged}>
               <thead className={`${STICKY_HEAD} text-left text-xs uppercase text-(--color-muted)`}>
                 <tr>
                   {visibleColumns.map((d) => (
@@ -925,7 +927,7 @@ function StockTable({
                 </tr>
               </thead>
               <tbody className="divide-y divide-(--color-border)">
-                {paged.rows.map((item) => (
+                {paged.allRows.map((item) => (
                   <tr
                     key={item.baseStockCode}
                     className={rowClass(item, marketplaces)}
@@ -939,7 +941,7 @@ function StockTable({
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </NativeTable>
           </TableFrame>
           <Pagination state={paged} label="stok kalemi">
             {refreshing && <span aria-live="polite"> · yükleniyor…</span>}

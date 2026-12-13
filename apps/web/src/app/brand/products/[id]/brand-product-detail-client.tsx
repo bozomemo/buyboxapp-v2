@@ -14,6 +14,7 @@
  */
 
 import { Help } from '@/components/field-help';
+import { NativeTable } from '@/components/native-table/native-table';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { STICKY_HEAD, TableFrame } from '@/components/table';
@@ -35,7 +36,6 @@ import {
 import { formatDesi } from '@/lib/desi';
 import { formatMoney, formatNumber } from '@/lib/format';
 import { labelOf, MARKETPLACE_LABELS } from '@/lib/labels';
-import { marketplaceProductUrl } from '@/lib/product-url';
 import { BandRealismNote, type BandRealismView } from './band-realism-note';
 import { UnitSellersSection, type UnitSellerViewData } from './unit-sellers-section';
 import {ToleranceEditor} from '@/components/tolerance-editor';
@@ -221,12 +221,12 @@ export function BrandProductDetailClient({ id }: { id: string }) {
     <div className="space-y-4">
       <PageHeader
         title={product.name}
-        breadcrumb={[{ label: 'Marka Denetimi' }, { label: 'Stok', href: '/brand/products' }, { label: product.name }]}
+        breadcrumb={[{ label: 'Marka Denetimi' }, { label: 'Ürünler', href: '/brand/products' }, { label: product.name }]}
         description={product.barcode ? `Barkod ${product.barcode}` : undefined}
         action={
           <>
             <Link className={buttonClass('secondary', 'sm')} href="/brand/products">
-              Stok listesine dön
+              Ürün listesine dön
             </Link>
             {/* The product itself, from its own page (review 2026-11-25). */}
             <PermissionFieldset permission="catalogue.manage">
@@ -287,8 +287,8 @@ export function BrandProductDetailClient({ id }: { id: string }) {
             reason="Bir pazaryeri kartı bağlanana kadar bu ürün için ne fiyat izlenir ne de alarm üretilir."
           />
         ) : (
-          <TableFrame>
-            <table className="w-full text-sm">
+          <TableFrame maxHeight="none">
+            <NativeTable gridId="brand-product-detail-client-1">
               <thead className={STICKY_HEAD}>
                 <tr className="text-left">
                   <th className="p-2">Pazaryeri</th>
@@ -307,18 +307,9 @@ export function BrandProductDetailClient({ id }: { id: string }) {
                   <tr key={card.id} className="border-t border-(--color-border)">
                     <td className="p-2">{labelOf(MARKETPLACE_LABELS, card.marketplaceCode)}</td>
                     <td className="p-2">
-                      {marketplaceProductUrl(card.marketplaceCode, card.productUrl) === null ? (
-                        card.label
-                      ) : (
-                        <a
-                          className="underline"
-                          href={marketplaceProductUrl(card.marketplaceCode, card.productUrl)!}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          {card.label}
-                        </a>
-                      )}
+                      <Link className="underline" href={`/tracked-products/${card.trackedProductId}`}>
+                        {card.label}
+                      </Link>
                       <div className="text-xs text-(--color-muted)">
                         {card.productRef}
                         {!card.isActive && ' · pasif'}
@@ -371,7 +362,7 @@ export function BrandProductDetailClient({ id }: { id: string }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </NativeTable>
           </TableFrame>
         )}
       </Section>

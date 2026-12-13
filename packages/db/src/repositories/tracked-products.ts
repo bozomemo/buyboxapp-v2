@@ -1046,6 +1046,8 @@ export async function pruneTrackedProductMetrics(appDb: AppDatabase, cutoffMs: n
  * Tri-state booleans: `undefined` means "any", `true`/`false` mean exactly that.
  */
 export interface TrackedProductQueryOptions {
+  /** Opt-in display scope. Background jobs keep explicit brand assignments only. */
+  readonly linkedBrandAt?: number;
   readonly watchedBrandId?: string;
   readonly marketplaceCode?: string;
   /** Structural text search over the product's label and its marketplace ref. */
@@ -1128,6 +1130,41 @@ type TrackedSchema =
   | typeof postgresSchema.trackedProducts
   | typeof mysqlSchema.trackedProducts;
 
+/**
+ * PostgreSQL reporting only. Inspect all explicitly linked siblings before applying
+ * the requested filter. A conflicting label, group or competitor blocks inference.
+ * Neither ownership nor marketplace-specific policy bindings are written back.
+ */
+export function linkedProductBrands(asOf: number, ids?: readonly string[]): SQL {
+  return sql`
+    SELECT link.brand_product_id, min(wb.label) label
+    FROM brand_product_cards link
+    JOIN tracked_products sibling ON sibling.id = link.tracked_product_id
+    JOIN watched_brands wb ON wb.id = sibling.watched_brand_id
+    WHERE sibling.added_at <= ${asOf}
+    GROUP BY link.brand_product_id
+    HAVING bool_and(wb.is_own_brand) AND count(DISTINCT (wb.group_id, wb.label)) = 1
+      ${ids ? sql`AND bool_or(${inArray(sql`wb.id`, [...ids])})` : sql.empty()}`;
+}
+
+export function reportBrandWhere(t: TrackedSchema, ids: readonly string[], linkedBrandAt?: number): SQL {
+  if (!ids.length) return sql`1 = 0`;
+  const direct = inArray(t.watchedBrandId, [...ids]);
+  if (linkedBrandAt === undefined || t !== postgresSchema.trackedProducts) return direct;
+  return or(
+    direct,
+    and(
+      isNull(t.watchedBrandId),
+      lte(t.addedAt, linkedBrandAt),
+      sql`${t.id} IN (
+        SELECT c.tracked_product_id FROM brand_product_cards c
+        JOIN (${linkedProductBrands(linkedBrandAt, ids)}) inferred
+          ON inferred.brand_product_id = c.brand_product_id
+      )`,
+    ),
+  )!;
+}
+
 type CardsSchema =
   | typeof sqliteSchema.brandProductCards
   | typeof postgresSchema.brandProductCards
@@ -1151,7 +1188,8 @@ function buildTrackedWhere(
       ),
     );
   }
-  if (options.watchedBrandId !== undefined) parts.push(eq(t.watchedBrandId, options.watchedBrandId));
+  if (options.watchedBrandId !== undefined)
+    parts.push(reportBrandWhere(t, [options.watchedBrandId], options.linkedBrandAt));
   if (options.marketplaceCode !== undefined) parts.push(eq(t.marketplaceCode, options.marketplaceCode));
   if (options.categoryRef !== undefined) parts.push(eq(t.categoryRef, options.categoryRef));
   if (options.isActive !== undefined) parts.push(eq(t.isActive, options.isActive));
@@ -1318,6 +1356,19 @@ export async function queryTrackedProducts(
           .offset(offset),
         totalQuery.where(where),
       ]);
+      // Keep the source ID null. The additional label is for display and CSV only.
+      if (options.linkedBrandAt !== undefined) {
+        const missing = rows.filter((p) => !p.watchedBrandId && !p.brandName?.trim()).map((p) => p.id);
+        if (missing.length) {
+          const labels = await db.execute<{ id: string; label: string }>(sql`
+            SELECT c.tracked_product_id id, inferred.label FROM brand_product_cards c
+            JOIN (${linkedProductBrands(options.linkedBrandAt)}) inferred
+              ON inferred.brand_product_id = c.brand_product_id
+            WHERE ${inArray(sql`c.tracked_product_id`,missing)}`);
+          const byId = new Map(labels.rows.map((row) => [row.id, row.label]));
+          for (const row of rows) row.brandName = byId.get(row.id) ?? row.brandName;
+        }
+      }
       return { rows: rows as TrackedProductListRow[], total: Number(totalRow[0]?.n ?? 0) };
     },
     mysql: async (db) => {
@@ -1461,7 +1512,12 @@ export interface TrackedProductSellerOption {
  */
 export async function trackedProductSellerOptions(
   appDb: AppDatabase,
-  options: { readonly sinceMs: number; readonly marketplaceCode?: string; readonly watchedBrandId?: string },
+  options: {
+    readonly sinceMs: number;
+    readonly marketplaceCode?: string;
+    readonly watchedBrandId?: string;
+    readonly linkedBrandAt?: number;
+  },
 ): Promise<TrackedProductSellerOption[]> {
   const rows = (await withDialect(appDb, {
     sqlite: (db) => {
@@ -1538,11 +1594,17 @@ type SellersSchema =
 function sellerOptionsWhere(
   s: SellersSchema,
   t: TrackedSchema,
-  options: { readonly sinceMs: number; readonly marketplaceCode?: string; readonly watchedBrandId?: string },
+  options: {
+    readonly sinceMs: number;
+    readonly marketplaceCode?: string;
+    readonly watchedBrandId?: string;
+    readonly linkedBrandAt?: number;
+  },
 ) {
   const parts = [gte(s.lastSeenAt, options.sinceMs)];
   if (options.marketplaceCode !== undefined) parts.push(eq(t.marketplaceCode, options.marketplaceCode));
-  if (options.watchedBrandId !== undefined) parts.push(eq(t.watchedBrandId, options.watchedBrandId));
+  if (options.watchedBrandId !== undefined)
+    parts.push(reportBrandWhere(t, [options.watchedBrandId], options.linkedBrandAt));
   return and(...parts);
 }
 
@@ -1550,6 +1612,7 @@ function sellerOptionsWhere(
 export async function trackedProductCategories(
   appDb: AppDatabase,
   watchedBrandId?: string,
+  linkedBrandAt?: number,
 ): Promise<{ ref: string; name: string; productCount: number }[]> {
   const rows = (await withDialect(appDb, {
     sqlite: (db) =>
@@ -1577,7 +1640,7 @@ export async function trackedProductCategories(
         .where(
           watchedBrandId === undefined
             ? undefined
-            : eq(postgresSchema.trackedProducts.watchedBrandId, watchedBrandId),
+            : reportBrandWhere(postgresSchema.trackedProducts, [watchedBrandId], linkedBrandAt),
         )
         .groupBy(postgresSchema.trackedProducts.categoryRef, postgresSchema.trackedProducts.categoryName),
     mysql: (db) =>

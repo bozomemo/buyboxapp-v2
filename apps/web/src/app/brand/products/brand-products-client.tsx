@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Stok (marka) — the brand manager's own products (doc 17 §2, doc 06 §12.5).
+ * Ürünler — the brand manager's own products (doc 17 §2, doc 06 §12.5).
  *
  * The screen is a list of *products*, not of marketplace cards: one product lives on Trendyol and
  * Hepsiburada at once, and the whole point of the model is that its PSF is stated once, per unit,
@@ -13,6 +13,7 @@
  */
 
 import { Help } from '@/components/field-help';
+import { NativeTable } from '@/components/native-table/native-table';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { barcodeHint } from '@/lib/barcode-hint';
@@ -224,16 +225,14 @@ export function BrandProductsClient() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Stok"
-        breadcrumb={[{ label: 'Marka Denetimi' }, { label: 'Stok' }]}
-        help="Stok ürününü bir veya birden çok pazaryeri kartına bağlayarak fiyatlarını birlikte izleyebilirsiniz."
+        title="Ürünler"
+        breadcrumb={[{ label: 'Marka Denetimi' }, { label: 'Ürünler' }]}
+        help="Ürününüzü bir veya birden çok pazaryeri kartına bağlayarak fiyatlarını birlikte izleyebilirsiniz."
       />
 
       {notice && <StatusBanner ok={notice.ok} message={notice.message} />}
 
-      <ImportPanel onImported={load} />
-
-      <Section id="brand-products" title="Ürünler">
+      <Section id="brand-products" title="Ürün listesi">
         <div className="mb-3 flex flex-wrap items-end gap-3">
           <Field label="Ürün ara">
             <TextInput
@@ -270,7 +269,8 @@ export function BrandProductsClient() {
             />
             Kartı olmayanlar
           </label>
-          <div className="ml-auto">
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <a href="#brand-import" className={buttonClass('secondary', 'sm')}>Excel'den yükle</a>
             <PermissionFieldset permission="catalogue.manage">
             {/* One way to close the form, its own Kapat (review 2026-11-25): this used to turn into a
                 second cancel button while the form was open. */}
@@ -309,7 +309,7 @@ export function BrandProductsClient() {
                   className="w-72"
                 />
               </Field>
-              <Field label="PSF (birim)" help="Tavsiye edilen perakende satış fiyatı. Stokta tek birim için girilir.">
+              <Field label="PSF (birim)" help="Tavsiye edilen perakende satış fiyatı. Ürünün tek birimi için girilir.">
                 <TextInput
                   value={form.referencePrice}
                   onChange={(e) => setForm({ ...form, referencePrice: e.target.value })}
@@ -406,12 +406,12 @@ export function BrandProductsClient() {
           />
         ) : (
           <>
-            <TableFrame>
-              <table className="w-full text-sm">
+            <TableFrame maxHeight="none">
+              <NativeTable gridId="brand-products-client-1" external>
                 <thead className={STICKY_HEAD}>
                   <tr className="text-left whitespace-nowrap">
                     <th className="min-w-56 p-2">Ürün</th>
-                    <th className="p-2">PSF<Help label="PSF" text="Tavsiye edilen perakende satış fiyatı. Stokta tek birim için girilir." /></th>
+                    <th className="p-2">PSF<Help label="PSF" text="Tavsiye edilen perakende satış fiyatı. Ürünün tek birimi için girilir." /></th>
                     <th className="p-2">Min</th>
                     <th className="p-2">Üst sınır<Help label="Üst sınır" text="Ayrı bir üst sınır girmezseniz sistem PSF değerini kullanır." /></th>
                     <th className="p-2">Barkod</th>
@@ -472,7 +472,7 @@ export function BrandProductsClient() {
                       <td className="p-2 text-xs">{formatDateTime(row.updatedAt)}</td>
                       <td className="p-2">
                         <PermissionFieldset permission="catalogue.manage">
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                           <Button
                             variant="secondary"
                             type="button"
@@ -496,7 +496,7 @@ export function BrandProductsClient() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </NativeTable>
             </TableFrame>
             <Pagination
               state={{
@@ -514,6 +514,7 @@ export function BrandProductsClient() {
           </>
         )}
       </Section>
+      <ImportPanel onImported={load} />
     </div>
   );
 }
