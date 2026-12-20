@@ -12,7 +12,11 @@ export const GET = withPermission('view', async (request: Request) => {
     return NextResponse.json({ error: 'Dönem özeti bu veritabanında desteklenmiyor.' }, { status: 422 });
   const report = await sellerPeriod(
     { from, to },
-    { brand: p.get('brand') || undefined, market: p.get('market') || undefined },
+    {
+      all: p.get('scope') === 'all',
+      brand: p.get('brand') || undefined,
+      market: p.get('market') || undefined,
+    },
   );
   return NextResponse.json(Object.fromEntries(cohorts.map((k) => [k, report[k]?.length ?? null])));
 });

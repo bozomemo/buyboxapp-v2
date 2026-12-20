@@ -20,7 +20,8 @@
  * corrupt every comparison made against the card afterwards.
  */
 import { isValidUnitMultiplier } from '@buybox/core';
-import { and, asc, count, eq, inArray, like, ne, notExists, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, ne, notExists, sql, type SQL } from 'drizzle-orm';
+import { searchContains } from '../search.js';
 import type { AppDatabase } from '../client.js';
 import * as mysqlSchema from '../schema/mysql.js';
 import * as postgresSchema from '../schema/postgres.js';
@@ -645,11 +646,8 @@ export interface BrandProductQuery {
 type BrandProductsTable =
   typeof sqliteSchema.brandProducts | typeof postgresSchema.brandProducts | typeof mysqlSchema.brandProducts;
 
-function brandProductWhere(p: BrandProductsTable, pattern: string | undefined, unlinked: SQL | undefined) {
-  const parts: (SQL | undefined)[] = [];
-  if (pattern !== undefined) parts.push(or(like(p.name, pattern), like(p.barcode, pattern)));
-  if (unlinked !== undefined) parts.push(unlinked);
-  return parts.length === 0 ? undefined : and(...parts);
+function brandProductWhere(p: BrandProductsTable, text: string | undefined, unlinked: SQL | undefined) {
+  return and(searchContains(text, p.name, p.barcode), unlinked);
 }
 
 /**
@@ -664,15 +662,13 @@ export async function queryBrandProducts(
   appDb: AppDatabase,
   query: BrandProductQuery,
 ): Promise<{ rows: BrandProductListRow[]; total: number }> {
-  const pattern = query.text?.trim() ? `%${query.text.trim()}%` : undefined;
-
   const page = await withDialect(appDb, {
     sqlite: async (db) => {
       const p = sqliteSchema.brandProducts;
       const c = sqliteSchema.brandProductCards;
       const where = brandProductWhere(
         p,
-        pattern,
+        query.text,
         query.unlinkedOnly
           ? notExists(
               db
@@ -699,7 +695,7 @@ export async function queryBrandProducts(
       const c = postgresSchema.brandProductCards;
       const where = brandProductWhere(
         p,
-        pattern,
+        query.text,
         query.unlinkedOnly
           ? notExists(
               db
@@ -726,7 +722,7 @@ export async function queryBrandProducts(
       const c = mysqlSchema.brandProductCards;
       const where = brandProductWhere(
         p,
-        pattern,
+        query.text,
         query.unlinkedOnly
           ? notExists(
               db

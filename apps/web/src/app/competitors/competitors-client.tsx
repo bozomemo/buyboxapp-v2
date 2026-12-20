@@ -105,12 +105,13 @@ export function CompetitorsClient() {
   });
 
   useEffect(() => {
-    if (!listingQuery) {
+    const term = listingQuery.trim();
+    if (!term) {
       setListingOptions([]);
       return;
     }
     const handle = setTimeout(() => {
-      fetch(`/api/competitors/listings?text=${encodeURIComponent(listingQuery)}`)
+      fetch(`/api/competitors/listings?text=${encodeURIComponent(term)}`)
         // An error response carries no `rows`; keep `undefined` out of state (see /events).
         .then((r) => (r.ok ? r.json() : null))
         .then((d: { rows?: ListingOption[] } | null) =>

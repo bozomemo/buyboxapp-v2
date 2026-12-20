@@ -142,7 +142,7 @@ export function NativeListings({ rows, total, range, filters, q, sort, page, lim
     >
       <PageHeader
         title="İlanlar"
-        help="Her stok ürününün pazaryerlerindeki fiyatları aynı satırda yer alır. Buybox sapması, güncel fiyatın seçili dönem ortalamasından yüzde farkıdır. Fiyat ve sapma sıralaması en düşük güncel Buybox fiyatlı kartı esas alır."
+        help="Her stok ürününün pazaryerlerindeki fiyatları aynı satırda yer alır. Eşleşmemiş favoriler ayrı satırlarda gösterilir. Buybox sapması, güncel fiyatın seçili dönem ortalamasından yüzde farkıdır. Fiyat ve sapma sıralaması en düşük güncel Buybox fiyatlı kartı esas alır."
         action={
           <div className={css.topActions}>
             <Link
@@ -273,9 +273,7 @@ export function NativeListings({ rows, total, range, filters, q, sort, page, lim
                 <>
                   <Icon icon={Package} size={20} />
                   <strong>
-                    {q || rules.length
-                      ? 'Aramanıza uygun stok ürünü bulunamadı.'
-                      : 'Bu sayfada stok ürünü yok.'}
+                    {q || rules.length ? 'Aramanıza uygun ürün bulunamadı.' : 'Bu sayfada ürün yok.'}
                   </strong>
                   {(q || rules.length > 0) && (
                     <Button size="sm" variant="secondary" onClick={reset}>

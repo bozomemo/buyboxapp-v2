@@ -64,11 +64,11 @@ async function getHandler() {
             // Review 2026-11-25 O17: what "Şimdi tara" will cost, said before it starts — one page
             // per product at the source's rate, the same estimate the prune suggestion gives.
             deepScanMinutes: Math.round(
-              (countsById.get(brand.id)?.productCount ?? 0) / TRENDYOL_SCRAPE_DEFAULTS.requestsPerMinute,
+              (countsById.get(brand.id)?.activeProductCount ?? 0) / TRENDYOL_SCRAPE_DEFAULTS.requestsPerMinute,
             ),
-            // Products the marketplace itself has never had rated — what the "drop these?"
-            // suggestion acts on. Deliberately not products whose rating we failed to read.
+            // The grid keeps all unrated cards. Only the active subset can be paused.
             unratedCount: countsById.get(brand.id)?.unratedCount ?? 0,
+            activeUnratedCount: countsById.get(brand.id)?.activeUnratedCount ?? 0,
             /**
              * Lost shelf: products whose last successful look found nobody selling, and products
              * no successful look has reached yet. Reported side by side because the second is

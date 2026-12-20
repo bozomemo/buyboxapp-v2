@@ -16,6 +16,7 @@ export const GET = withPermission('view', async (request: Request) => {
   const report = await readOverview(
     { from, to },
     {
+      all: params.get('scope') === 'all',
       brand: params.get('brand') || undefined,
       market: params.get('market') || undefined,
     },

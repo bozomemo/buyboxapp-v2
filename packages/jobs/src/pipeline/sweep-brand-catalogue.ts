@@ -38,7 +38,7 @@
  *
  * `totalProducts` is the marketplace's own claim and has been measured to disagree slightly
  * with the number of cards actually served. The loop therefore runs until a page comes back
- * empty — which is what the source returns for the 404 Trendyol answers past the last page
+ * empty or the site explicitly marks the last page. Trendyol returns 404 past the last page
  * (page 38 of Whiskas' 37, page 210 of Royal Canin's 203, measured 2026-08-27/28). `maxPages`
  * is a runaway guard, not the expected exit.
  */
@@ -168,12 +168,12 @@ export function dominantBrand(
 export class BrandRefMismatchError extends Error {
   constructor(
     readonly requestedBrandRef: string,
-    readonly observed: { readonly brandRef: string; readonly brandName: string | null },
+    readonly observed: { readonly brandRef: string | null; readonly brandName: string | null },
     readonly suggested: { readonly brandRef: string; readonly brandName: string | null } | null = null,
   ) {
     super(
       `marka id ${requestedBrandRef} returned products of another brand ` +
-        `(${observed.brandName ?? '?'} · ${observed.brandRef})`,
+        `(${observed.brandName ?? '?'} · ${observed.brandRef ?? '?'})`,
     );
     this.name = 'BrandRefMismatchError';
   }
@@ -181,15 +181,24 @@ export class BrandRefMismatchError extends Error {
 
 /**
  * Whether a brand-id page belongs to the brand that was asked for. Cards that state no brand
- * are not evidence either way; a page where fewer than half of those that do carry the
- * requested id is refused. Returns the dominant foreign brand when refused.
+ * are not evidence of a storefront id. When none is usable (Hepsiburada or Trendyol
+ * repeating its internal id), require an exact brand name on a strict majority of cards.
+ * A real contradictory storefront id still wins over a matching display name.
  */
 export function brandRefMismatch(
   requestedBrandRef: string,
   products: readonly BrandCatalogueProduct[],
-): { readonly brandRef: string; readonly brandName: string | null } | null {
+  brandLabel?: string,
+): { readonly brandRef: string | null; readonly brandName: string | null } | null {
   const known = products.filter((product) => product.brandRef !== null);
-  if (known.length === 0) return null;
+  if (known.length === 0) {
+    if (brandLabel === undefined || products.length === 0) return null;
+    const expected = foldForMatch(brandLabel);
+    const matching = products.filter((p) => expected && foldForMatch(p.brandName ?? '') === expected);
+    if (matching.length * 2 > products.length) return null;
+    const foreign = products.find((p) => p.brandName && foldForMatch(p.brandName) !== expected);
+    return { brandRef: null, brandName: foreign?.brandName ?? null };
+  }
   const matching = known.filter((product) => product.brandRef === requestedBrandRef).length;
   if (matching * 2 >= known.length) return null;
   const dominant = dominantBrand(known);
@@ -215,19 +224,24 @@ export async function sweepSelector(
 ): Promise<SelectorSweep> {
   const products: BrandCatalogueProduct[] = [];
   let totalProducts: number | null = null;
+  let lastPage: number | null = null;
   let pagesFetched = 0;
   let skipped = 0;
   const requestedBrandRef = query.brandRef?.trim() || null;
+  const expected = query.brandLabel ? foldForMatch(query.brandLabel) : '';
 
   for (let pageIndex = 1; pageIndex <= maxPages; pageIndex += 1) {
     const page = await source.fetchPage(query, pageIndex);
     pagesFetched += 1;
     if (totalProducts === null) totalProducts = page.totalProducts;
+    if (page.lastPage != null && Number.isInteger(page.lastPage) && page.lastPage >= pageIndex) {
+      lastPage = page.lastPage;
+    }
     if (page.products.length === 0) {
       return { products, totalProducts, pagesFetched, truncated: false, skipped };
     }
     if (pageIndex === 1 && requestedBrandRef !== null) {
-      const foreign = brandRefMismatch(requestedBrandRef, page.products);
+      const foreign = brandRefMismatch(requestedBrandRef, page.products, query.brandLabel);
       if (foreign !== null) throw new BrandRefMismatchError(requestedBrandRef, foreign);
     }
     if (relevant !== undefined) {
@@ -241,10 +255,20 @@ export async function sweepSelector(
         return { products, totalProducts: null, pagesFetched, truncated: false, skipped };
       }
       products.push(...kept);
+    } else if (requestedBrandRef && expected) {
+      // Do not attribute unrelated sponsored cards to the brand just because its page passed.
+      const kept = page.products.filter((p) =>
+        p.brandRef === null ? foldForMatch(p.brandName ?? '') === expected : p.brandRef === requestedBrandRef,
+      );
+      skipped += page.products.length - kept.length;
+      products.push(...kept);
     } else {
       products.push(...page.products);
     }
     onPage?.(pageIndex, products.length);
+    if (lastPage === pageIndex) {
+      return { products, totalProducts, pagesFetched, truncated: false, skipped };
+    }
   }
   return { products, totalProducts, pagesFetched, truncated: true, skipped };
 }
@@ -336,6 +360,7 @@ async function sweepOneBrand(
 
   const hasBrandRef = brand.brandRef !== null && brand.brandRef.trim() !== '';
   const hasSearchTerm = brand.searchTerm !== null && brand.searchTerm.trim() !== '';
+  let brandPageUnavailable = false;
 
   let byBrandRef: SelectorSweep = { products: [], totalProducts: null, pagesFetched: 0, truncated: false };
   let bySearchTerm: SelectorSweep = { products: [], totalProducts: null, pagesFetched: 0, truncated: false };
@@ -344,22 +369,35 @@ async function sweepOneBrand(
     try {
       byBrandRef = await sweepSelector(
         source,
-        { brandRef: brand.brandRef, searchTerm: null },
+        { brandRef: brand.brandRef, brandLabel: brand.label, searchTerm: null },
         maxPages,
         (_page, running) => reportProgress(`${brand.label} · marka id · ${running} ürün`),
       );
+      if (source.code === 'hepsiburada' && byBrandRef.products.length === 0) {
+        throw new BrandCatalogueError('Marka sayfasında doğrulanmış ürün bulunamadı', 'parseFailed');
+      }
     } catch (error) {
-      // Nothing is written for a brand whose id is wrong — not even the search pass, which on
-      // its own would store every product as search-only, the misuse flag. One more request
-      // buys the operator the id to correct it with.
-      if (error instanceof BrandRefMismatchError && hasSearchTerm) {
+      if (
+        source.code === 'hepsiburada' && hasSearchTerm &&
+        (error instanceof BrandCatalogueError || error instanceof BrandRefMismatchError)
+      ) {
+        brandPageUnavailable = true;
+        await noteSweepEvent(
+          ctx,
+          source.code,
+          'BrandSweepIncomplete',
+          `${brand.label} · Marka sayfası doğrulanamadı (${error.message}). Arama terimiyle devam ediliyor.`,
+        );
+      } else if (error instanceof BrandRefMismatchError && hasSearchTerm) {
+        // Refuse a mistyped Trendyol id before any write. One search page may suggest a correction.
         throw new BrandRefMismatchError(
           error.requestedBrandRef,
           error.observed,
           await suggestBrandRef(source, brand.searchTerm!),
         );
+      } else {
+        throw error;
       }
-      throw error;
     }
   }
   if (hasSearchTerm) {
@@ -381,6 +419,9 @@ async function sweepOneBrand(
   }
 
   const merged = mergeSelectorResults(byBrandRef.products, bySearchTerm.products);
+  if (brandPageUnavailable && merged.length === 0) {
+    throw new BrandCatalogueError('Marka sayfası ve arama sonuçları doğrulanamadı', 'parseFailed');
+  }
 
   // Read the rating counts this sweep is about to overwrite. The rating history is
   // change-detected (`recordTrackedProductMetrics`), and `tracked_products.rating_count` is
@@ -391,6 +432,18 @@ async function sweepOneBrand(
     brand.marketplaceCode,
     merged.map(({ product }) => product.productRef),
   );
+
+  const brandShortfall = hasBrandRef ? completenessShortfall('marka id', byBrandRef) : null;
+  const incompleteBrandPage = source.code === 'hepsiburada' &&
+    (brandPageUnavailable || byBrandRef.truncated || brandShortfall !== null);
+  // A missing or partial page cannot establish a search-only disagreement. Retain the
+  // previous comparison for the same watched brand, never another brand's evidence.
+  const discovery = (ref: string, viaBrandRef: boolean, viaSearchTerm: boolean) => {
+    if (!incompleteBrandPage || viaBrandRef) return { viaBrandRef, viaSearchTerm };
+    const prior = before.get(ref);
+    if (prior?.watchedBrandId !== brand.id) return { viaBrandRef: false, viaSearchTerm: false };
+    return { viaBrandRef: prior.viaBrandRef ?? false, viaSearchTerm: prior.viaSearchTerm ?? false };
+  };
 
   await trackedProductsRepo.upsertSweptProducts(
     ctx.appDb,
@@ -405,8 +458,7 @@ async function sweepOneBrand(
       // own rename survives (see `upsertSweptProducts`).
       label: product.name ?? product.productRef,
       watchedBrandId: brand.id,
-      viaBrandRef,
-      viaSearchTerm,
+      ...discovery(product.productRef, viaBrandRef, viaSearchTerm),
       brandName: product.brandName,
       brandRef: product.brandRef,
       categoryRef: product.categoryRef,
@@ -451,7 +503,7 @@ async function sweepOneBrand(
   await watchedBrandsRepo.recordSweepResult(ctx.appDb, brand.id, nowMs, merged.length);
 
   const incomplete = [
-    hasBrandRef ? completenessShortfall('marka id', byBrandRef) : null,
+    brandShortfall,
     hasSearchTerm ? completenessShortfall('arama', bySearchTerm) : null,
   ].filter((entry) => entry !== null);
 

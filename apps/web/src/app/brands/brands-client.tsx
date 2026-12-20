@@ -8,6 +8,7 @@ import { Download, Search } from '@/components/icon';
 import { Button, EmptyState, ErrorState, LoadingState, PageHeader, TextInput } from '@/components/ui';
 import { downloadCsv } from '@/lib/csv';
 import { formatNumber } from '@/lib/format';
+import { foldSearch } from '@/lib/search';
 import { labelOf, MARKETPLACE_LABELS } from '@/lib/labels';
 
 interface Brand {
@@ -33,8 +34,9 @@ export function BrandsClient() {
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [text, setText] = useState('');
-  const filtered = brands.filter((b) => b.name.toLowerCase().includes(text.toLowerCase()));
-  const paged = usePagedRows(filtered, { resetKey: text });
+  const needle = foldSearch(text);
+  const filtered = needle ? brands.filter((b) => foldSearch(b.name).includes(needle)) : brands;
+  const paged = usePagedRows(filtered, { resetKey: needle });
 
   const load = useCallback(() => {
     setLoadError(null);

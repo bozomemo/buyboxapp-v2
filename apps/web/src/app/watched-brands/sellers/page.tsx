@@ -14,7 +14,7 @@ export default async function BrandSellersPage({
 }) {
   const gate = await requirePermission('view');
   if (!gate.ok) return gate.element;
-  const { from, to, cohort, brand, market } = await searchParams;
+  const { from, to, cohort, brand, market, scope } = await searchParams;
   const selected = cohorts.find((c) => c === cohort);
   if (
     selected &&
@@ -28,6 +28,7 @@ export default async function BrandSellersPage({
         range={{ from, to }}
         cohort={selected}
         scope={{
+          all: scope === 'all',
           brand: typeof brand === 'string' ? brand : undefined,
           market: typeof market === 'string' ? market : undefined,
         }}

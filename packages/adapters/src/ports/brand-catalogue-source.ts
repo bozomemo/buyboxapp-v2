@@ -34,8 +34,10 @@ import type { Money } from '@buybox/shared';
  * At least one must be non-null; an implementation raises `BrandCatalogueError` otherwise.
  */
 export interface BrandCatalogueQuery {
-  /** Trendyol `webBrands[].id` (e.g. `104703` for Whiskas). */
+  /** Trendyol storefront filter (e.g. `104703`) or Hepsiburada public slug (e.g. `acana`). */
   readonly brandRef: string | null;
+  /** Expected brand for validating pages whose cards do not expose a storefront id. */
+  readonly brandLabel?: string;
   /** Free-text query, e.g. `whiskas`. */
   readonly searchTerm: string | null;
 }
@@ -106,6 +108,8 @@ export interface BrandCataloguePage {
    * observed to disagree slightly with the number of cards actually served.
    */
   readonly totalProducts: number | null;
+  /** Last addressable page when explicitly published, independent of the estimated total. */
+  readonly lastPage?: number | null;
   readonly products: readonly BrandCatalogueProduct[];
   readonly fetchedUrl: string;
   readonly observedAt: Date;

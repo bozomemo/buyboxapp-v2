@@ -94,6 +94,19 @@ describe('normalisation', () => {
     expect(product!.brandRef).toBe('104703');
   });
 
+  it.each([['Acana', 14651], ['Orijen', 14702]] as const)(
+    'never suggests the internal %s id as a storefront filter',
+    (brand, brandId) => {
+      const { products } = normalizeTrendyolBrandCataloguePage({
+        data: { products: [
+          { id: 1, brand, brandId, webBrands: [{ id: String(brandId), name: brand }] },
+          { id: 2, brand, brandId },
+        ] },
+      });
+      expect(products.map((p) => [p.brandName, p.brandRef])).toEqual([[brand, null], [brand, null]]);
+    },
+  );
+
   it('reports an unrated product as null, never as zero', () => {
     // "Nobody has rated this" drives the dead-product suggestion; "we could not read it" must
     // not be mistaken for it.

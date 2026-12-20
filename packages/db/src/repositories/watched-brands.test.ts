@@ -376,6 +376,19 @@ for (const dialect of ALL_DIALECTS) {
       // Three products are not offered for deletion — only the two the marketplace itself
       // reports as never rated. The null is our failure to read, not a dead product.
       expect(forBrand.unratedCount).toBe(2);
+      expect(forBrand.activeUnratedCount).toBe(2);
+      const preview = await trackedProductsRepo.queryTrackedProducts(db.appDb, {
+        watchedBrandId: brandId, isActive: true, unratedOnly: true, limit: 1, offset: 0,
+      });
+      const [id] = preview.rows.map((row) => row.id);
+      await trackedProductsRepo.setTrackedProductsActive(db.appDb, [id!], false);
+      const countsNow = async () => (await watchedBrandsRepo.watchedBrandCounts(db!.appDb))
+        .find((c) => c.watchedBrandId === brandId);
+      expect(await countsNow()).toMatchObject({
+        productCount: 4, unratedCount: 2, activeProductCount: 3, activeUnratedCount: 1,
+      });
+      await trackedProductsRepo.setTrackedProductsActive(db.appDb, [id!], true);
+      expect(await countsNow()).toMatchObject({ activeProductCount: 4, activeUnratedCount: 2 });
     }, 30_000);
   });
 

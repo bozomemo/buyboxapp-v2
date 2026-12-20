@@ -70,6 +70,7 @@ function sortKey(row: ListingRow, id: Id): string | number | null {
   const card = best?.detail;
   switch (id) {
     case 'stockProduct':
+      return row.unlinked ? null : row.name;
     case 'name':
       return row.name;
     case 'category':
@@ -79,7 +80,7 @@ function sortKey(row: ListingRow, id: Id): string | number | null {
         ? null
         : Number(row.referencePrice.replace(/[^\d,-]/g, '').replace(',', '.'));
     case 'match':
-      return live.length;
+      return row.unlinked ? 0 : live.length;
     case 'deviation':
       return best?.deviation ?? null;
     case 'price':
@@ -94,7 +95,7 @@ function sortKey(row: ListingRow, id: Id): string | number | null {
     case 'upper':
       return card?.upperBound == null ? null : Number(card.upperBound);
     case 'multiplier':
-      return best?.multiplier ?? null;
+      return row.unlinked ? null : (best?.multiplier ?? null);
     case 'sellers':
       return card?.sellerCount ?? null;
     case 'seller':
@@ -148,7 +149,7 @@ export function cellText(row: ListingRow, id: Id, lane: Lane) {
     case 'deviation':
       return formatDeviation(lane.deviation);
     case 'match':
-      return lane.trackedId ? 'Eşleşti' : 'Eşleşmedi';
+      return !row.unlinked && lane.trackedId ? 'Eşleşti' : 'Eşleşmedi';
     case 'actions':
       return lane.ref ?? '';
     default:

@@ -28,7 +28,7 @@ import type {
 import { displayText } from '../../display-text.js';
 
 /** Bumped whenever the extraction rules change, so sweep rows stay attributable (guide §33). */
-export const TRENDYOL_BRAND_CATALOGUE_PARSER_VERSION = '1.0.0';
+export const TRENDYOL_BRAND_CATALOGUE_PARSER_VERSION = '1.1.0';
 
 export class TrendyolBrandCatalogueSchemaError extends Error {
   constructor(message: string) {
@@ -100,7 +100,10 @@ function readRating(node: unknown): { count: number | null; average: number | nu
  */
 function readBrandRef(card: Json): string | null {
   const webBrand = asObject(asArray(card.webBrands)[0]);
-  return asNonEmptyString(webBrand?.id) ?? asNonEmptyString(card.brandId);
+  // Some listings now repeat the internal id in webBrands (Orijen: 14702 vs wb=106165).
+  // Such a card cannot confirm a storefront id or suggest a replacement one.
+  const id = asNonEmptyString(webBrand?.id);
+  return id === asNonEmptyString(card.brandId) ? null : id;
 }
 
 function buildProduct(card: Json): BrandCatalogueProduct | null {

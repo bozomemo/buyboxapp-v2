@@ -49,7 +49,7 @@ const metricHelp: Record<string, string> = {
   'Satışta olmayan ürün':
     'Son kontrolde teklif bulunmayan veya stoğu tükenen kartlar. Henüz kontrol edilmeyenler sayılmaz.',
   'Ürün kartı':
-    'Her pazaryeri ilanı ayrı bir karttır. Aynı stok ürünü birden çok pazaryeri kartına bağlı olabilir.',
+    'İlanlarım, eşleşmiş veya favori kartları kapsar. Her pazaryeri kartı ayrı sayılır. Takibi duraklatılan kartlar iki kapsamda da hariç tutulur.',
 };
 
 function Metric({
@@ -168,7 +168,7 @@ export function Summary({ report, query, brand, market, focus }: Props) {
         value: c.available === false ? (c.offered ? 'Stok yok' : 'Teklif yok') : money(c.price),
         href: product(c.id),
       })),
-      hint: 'Dönem sonundaki son geçerli tarama esas alınır. Takibi duraklatılan kartların bilgileri daha eski olabilir.',
+      hint: 'Yalnız takibi açık kartlar sayılır. Dönem sonuna kadar alınan son geçerli tarama esas alınır.',
     });
   const openAlarms = (title: string, rows: Alarm[]) =>
     show({
@@ -192,7 +192,7 @@ export function Summary({ report, query, brand, market, focus }: Props) {
     show({
       title,
       hint:
-        'Dönem sonunda açık olan bulguların ' +
+        'Seçili dönem ve kapsam için hesaplanan bulguların ' +
         count(rows.filter((f) => f.basis === 'stated').length) +
         ' tanesi kayıtlı kurala, ' +
         count(rows.filter((f) => f.basis === 'measured').length) +
@@ -213,7 +213,7 @@ export function Summary({ report, query, brand, market, focus }: Props) {
           ? product(f.product)
           : f.ref
             ? storeUrl({ market: f.market, ref: f.ref }, report)
-            : '/watched-brands/findings?watchedBrandId=' + encodeURIComponent(f.brandId),
+            : '/watched-brands/findings?watchedBrandId=' + encodeURIComponent(f.brandId ?? ''),
       })),
     });
   const shared = { report, query, cards, show };
@@ -400,11 +400,11 @@ export function Summary({ report, query, brand, market, focus }: Props) {
               İnceleme listesi
               <Help
                 label="İnceleme listesi"
-                text="İncelenecek kayıtları açmak için konuya tıklayın. Aynı ürün birden fazla konuda yer alabilir."
+                text="Fiyat ve satıcı bulguları seçili dönemdeki tekliflerden hesaplanır. Ürün eşleşmeleri dönem sonundaki kartlara göre değerlendirilir. Bir ürün birden fazla konuda yer alabilir."
               />
             </h2>
-            <button className={css.link} onClick={() => openFindings('Açık bulgular', findings)}>
-              {count(findings.length)} açık bulgu →
+            <button className={css.link} onClick={() => openFindings('Dönem bulguları', findings)}>
+              {count(findings.length)} dönem bulgusu →
             </button>
           </header>
           <div className={css.tasks}>

@@ -19,7 +19,15 @@ export async function CohortList({
   return (
     <section className="space-y-4">
       <Link
-        href={'/?' + new URLSearchParams({ ...range, brand: scope.brand ?? '', market: scope.market ?? '' })}
+        href={
+          '/?' +
+          new URLSearchParams({
+            ...range,
+            brand: scope.brand ?? '',
+            market: scope.market ?? '',
+            ...(scope.all ? { scope: 'all' } : {}),
+          })
+        }
       >
         ← Panel
       </Link>
@@ -28,7 +36,7 @@ export async function CohortList({
         help="Yeni satıcılar yalnız dönem sonunda, eski satıcılar yalnız dönem başında aktif olanlardır. Dönem içindeki geçici değişiklikler bu iki gruba girmez."
       />
       <p>
-        {scope.brand && scope.brand + ' · '}
+        {scope.all ? 'Tüm takip edilen ürünler' : 'İlanlarım'} · {scope.brand && scope.brand + ' · '}
         {scope.market && (MARKETPLACE_LABELS[scope.market] ?? scope.market) + ' · '}
         {date(range.from)} – {date(range.to)}
         {firms && ' · ' + firms.length + ' firma'}

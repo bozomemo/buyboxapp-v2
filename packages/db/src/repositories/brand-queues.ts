@@ -10,7 +10,8 @@
  *   on purpose, so neither is queued. "Bizim değil / önemsiz" sets `queue_dismissed_at` and the
  *   card stays out of the queue.
  */
-import { and, asc, count, desc, eq, inArray, isNotNull, isNull, like, notExists, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, notExists, or, sql } from 'drizzle-orm';
+import { searchContains } from '../search.js';
 import type { AppDatabase } from '../client.js';
 import * as mysqlSchema from '../schema/mysql.js';
 import * as postgresSchema from '../schema/postgres.js';
@@ -150,9 +151,7 @@ function unmatchedTextFilter(
 ) {
   const trimmed = text?.trim();
   if (!trimmed) return undefined;
-  // Bound parameters, never interpolation; the same shape as the tracked-products grid's search.
-  const pattern = `%${trimmed}%`;
-  return or(like(t.label, pattern), like(t.productRef, pattern), eq(t.barcode, trimmed));
+  return or(searchContains(trimmed, t.label, t.productRef), eq(t.barcode, trimmed));
 }
 
 export interface UnmatchedCard {

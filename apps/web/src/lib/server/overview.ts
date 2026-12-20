@@ -12,22 +12,11 @@ import { getAppDb } from './db';
 import { accountQuery, companyDirectory, type StoreAccount } from './company-directory';
 import { toSellerPolicyRules } from './seller-policy-rules';
 import { readAuditThresholds } from './audit-thresholds';
+import { periodFindings, type AuditCard, type OfferFacts } from './overview-findings';
 import { bandStaleness } from './band-staleness';
 
-export type Scope = { brand?: string; market?: string };
-type Product = {
-  id: string;
-  name: string;
-  market: string;
-  brand: string;
-  brandId: string | null;
-  groupId: string | null;
-  tracking: boolean;
-  added: number;
-  scanned: number | null;
-  psf: string | null;
-  tolerance: string | null;
-};
+export type Scope = { all?: boolean; brand?: string; market?: string };
+type Product = AuditCard & { added: number; tracking: boolean; scanned: number | null };
 type Look = {
   id: string;
   at: number;
@@ -50,19 +39,6 @@ type Alarm = {
   limit: string;
   price: string;
   basis: string;
-};
-type Finding = {
-  id: string;
-  brand: string;
-  brandId: string;
-  market: string;
-  kind: string;
-  basis: string;
-  since: number;
-  product: string | null;
-  ref: string | null;
-  label: string;
-  seller: string | null;
 };
 export type Store = { name: string; market: string; ref: string };
 type Firm = Map<string, Store>;
@@ -101,15 +77,19 @@ export async function readOverview(range: DateRange, scope: Scope = {}) {
       const cardScope = sql`
       FROM tracked_products p
       LEFT JOIN watched_brands w ON w.id=p.watched_brand_id
-      LEFT JOIN brand_product_cards c ON c.tracked_product_id=p.id
+      LEFT JOIN brand_product_cards c ON c.tracked_product_id=p.id AND c.linked_at<=${end}
       LEFT JOIN (${trackedProductsRepo.linkedProductBrands(end)}) inferred ON p.watched_brand_id IS NULL AND inferred.brand_product_id=c.brand_product_id`;
       const where = sql`(w.is_own_brand OR p.watched_brand_id IS NULL)
-      AND p.added_at <= ${end}
+      AND p.is_active AND p.added_at <= ${end}
+      ${scope.all ? sql.empty() : sql`AND ((p.is_favourite AND (p.favourited_at IS NULL OR p.favourited_at<=${end})) OR c.tracked_product_id IS NOT NULL)`}
       ${scope.market ? sql`AND p.marketplace_code=${scope.market}` : sql.empty()}
       ${scope.brand ? sql`AND coalesce(w.label,inferred.label)=${scope.brand}` : sql.empty()}`;
       const products = await query<Product>(sql`
       SELECT p.id, coalesce(nullif(p.label,''),p.product_ref) name, p.marketplace_code market,
         coalesce(w.label, inferred.label, 'Markasız') brand, w.id "brandId", w.group_id "groupId",
+        p.category_ref "categoryRef", p.category_name "categoryName",
+        p.via_brand_ref "viaBrandRef",p.via_search_term "viaSearchTerm",
+        (w.brand_ref IS NOT NULL) "brandRefSearched",c.unit_multiplier multiplier,
         p.is_active tracking, p.added_at::float8 added, p.last_scraped_at::float8 scanned,
         (b.reference_price * c.unit_multiplier)::text psf, a.value tolerance
       ${cardScope}
@@ -130,7 +110,7 @@ export async function readOverview(range: DateRange, scope: Scope = {}) {
         return account ? (directory.company(account.marketplaceCode, account.sellerRef) ?? key) : key;
       };
       const byId = new Map(products.map((p) => [p.id, p]));
-      const scoped = sql`SELECT p.id ${cardScope} WHERE ${where}`;
+      const scoped = sql`SELECT p.id, c.unit_multiplier, c.brand_product_id ${cardScope} WHERE ${where}`;
 
       // A successful observation replaces the whole offer set. Carry the last known set
       // forward until the next change, including an explicit noOffers observation.
@@ -161,40 +141,51 @@ export async function readOverview(range: DateRange, scope: Scope = {}) {
       FROM band_violations v JOIN (${scoped}) cards ON cards.id=v.tracked_product_id
       WHERE v.first_seen_at<=${end} AND (v.resolved_at IS NULL OR v.resolved_at>${sinceMs})
       ORDER BY v.first_seen_at,v.id`);
-      const findings = await query<Finding>(sql`
-      SELECT f.id,w.label brand,w.id "brandId",w.marketplace_code market,f.kind,f.basis,f.first_seen_at::float8 since,
-        f.payload::jsonb#>>'{subject,trackedProductId}' product,
-        coalesce(f.payload::jsonb->>'sellerRef', f.payload::jsonb#>>'{subject,sellerRef}') ref,
-        coalesce(f.payload::jsonb#>>'{subject,label}',f.payload::jsonb#>>'{subject,name}',w.label) label,
-        f.payload::jsonb->>'sellerName' seller
-      FROM brand_findings f JOIN watched_brands w ON w.id=f.watched_brand_id
-      WHERE w.is_own_brand AND f.first_seen_at<=${end} AND (f.resolved_at IS NULL OR f.resolved_at>${end})
-        ${scope.market ? sql`AND w.marketplace_code=${scope.market}` : sql.empty()}
-        ${scope.brand ? sql`AND w.label=${scope.brand}` : sql.empty()}
-      ORDER BY f.first_seen_at DESC,f.id`);
-      const discounts = await query<{ product: string; ref: string; price: string; at: number }>(sql`
-      SELECT o.tracked_product_id product,o.seller_ref ref,min(o.price)::text price,(array_agg(o.observed_at ORDER BY o.price,o.observed_at DESC))[1]::float8 at
-      FROM tracked_product_observations o JOIN (${scoped}) cards ON cards.id=o.tracked_product_id
-      JOIN brand_product_cards c ON c.tracked_product_id=o.tracked_product_id
-      JOIN brand_products b ON b.id=c.brand_product_id
-      WHERE o.status='ok' AND o.observed_at BETWEEN ${sinceMs} AND ${end}
-        AND o.offered_stock IS DISTINCT FROM 0 AND o.price>0 AND o.price < b.reference_price*c.unit_multiplier AND o.seller_ref IS NOT NULL
-      GROUP BY o.tracked_product_id,o.seller_ref`);
+      const offers = await query<OfferFacts>(sql`
+        WITH observations AS (
+          SELECT o.tracked_product_id product,o.seller_ref ref,o.seller_name name,
+            o.price,o.observed_at,b.reference_price*c.unit_multiplier psf,
+            min(o.price) OVER look lowest, avg(o.price) OVER look mean
+          FROM tracked_product_observations o JOIN (${scoped}) c ON c.id=o.tracked_product_id
+          LEFT JOIN brand_products b ON b.id=c.brand_product_id
+          WHERE o.status='ok' AND o.observed_at BETWEEN ${sinceMs} AND ${end}
+            AND o.offered_stock IS DISTINCT FROM 0 AND o.price>0
+          WINDOW look AS (PARTITION BY o.tracked_product_id,o.observed_at)
+        )
+        SELECT product,ref,max(name) name,min(observed_at)::float8 "first",max(observed_at)::float8 "last",
+          count(*)::int "count", (count(*) FILTER (WHERE price=lowest))::int cheapest,
+          avg((price-mean)*100.0/mean)::float8 deviation, min(price)::text lowest,
+          (array_agg(observed_at ORDER BY price,observed_at DESC))[1]::float8 "lowestAt",
+          (count(*) FILTER (WHERE price<psf))::int below,
+          (max(observed_at) FILTER (WHERE price<psf))::float8 "lastBelow"
+        FROM observations WHERE ref IS NOT NULL GROUP BY product,ref ORDER BY product,ref`);
 
       function seller(market: string, ref: string): Store {
         return { market, ref, name: byKey.get(market + '::' + ref)?.name || ref };
       }
-      const cuts = discounts
-        .flatMap((row) => {
-          const card = byId.get(row.product)!;
-          if (!card.psf || BigInt(card.psf) <= 0n) return [];
-          const pct = (Number(BigInt(card.psf) - BigInt(row.price)) * 100) / Number(card.psf);
-          const override = Number(card.tolerance?.trim() || NaN);
-          const threshold = override >= 0 && override <= 100 ? override : rules.thresholds.referenceBelowPct;
-          return pct > threshold ? [{ ...row, store: seller(card.market, row.ref), pct, threshold }] : [];
-        })
-        .sort((a, b) => b.pct - a.pct || b.at - a.at);
-
+      function verdictFor(p: AuditCard, ref: string) {
+        const account = byKey.get(p.market + '::' + ref);
+        return p.brandId && p.groupId
+          ? resolveSellerPolicy(
+              policy,
+              {
+                marketplaceCode: p.market,
+                sellerRef: ref,
+                taxNumber: account?.storedTax || account?.resolvedTax || null,
+              },
+              { watchedBrandId: p.brandId, watchedBrandGroupId: p.groupId },
+            ).verdict
+          : 'undefined';
+      }
+      const { findings, cuts } = periodFindings(
+        byId,
+        offers,
+        rules.thresholds,
+        end,
+        policy,
+        verdictFor,
+        seller,
+      );
       const current = new Map<string, Look>();
       const active = new Map<string, number>();
       const share = new Map<string, { store: Store; wins: number }>();
@@ -291,19 +282,7 @@ export async function readOverview(range: DateRange, scope: Scope = {}) {
         const entries = sellersByBrand.get(key) ?? new Map();
         for (const ref of look.refs ?? []) {
           if (entries.has(ref)) continue;
-          const account = byKey.get(p.market + '::' + ref);
-          const verdict =
-            p.brandId && p.groupId
-              ? resolveSellerPolicy(
-                  policy,
-                  {
-                    marketplaceCode: p.market,
-                    sellerRef: ref,
-                    taxNumber: account?.storedTax || account?.resolvedTax || null,
-                  },
-                  { watchedBrandId: p.brandId, watchedBrandGroupId: p.groupId },
-                ).verdict
-              : 'undefined';
+          const verdict = verdictFor(p, ref);
           entries.set(ref, { store: seller(p.market, ref), verdict, brand: p.brand });
         }
         sellersByBrand.set(key, entries);

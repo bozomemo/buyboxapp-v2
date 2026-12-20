@@ -97,6 +97,8 @@ Sık görülen hatalar:
 
 ### Arama ve filtre
 
+Arama kutularında ve tabloların metin filtrelerinde büyük ve küçük harfler aynı sonucu verir. Örneğin **urun** ile **Ürün**, **isik** ile **Işık** bulunur. Başta ve sonda kalan boşluklar dikkate alınmaz. Kayıtlı adlar ve barkodlarla yapılan ürün eşleştirmeleri değişmez.
+
 - **Ara (ad veya barkod)**: yazıp Enter'a basın ya da **Ara**'ya tıklayın.
 - **Yalnızca kartı olmayanlar**: henüz hiçbir karta bağlanmamış ürünleri gösterir. Bu ürünler için fiyat izlenmez ve alarm üretilmez.
 

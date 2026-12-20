@@ -1,5 +1,6 @@
 'use client';
 import { NativeTable } from '@/components/native-table/native-table';
+import { foldSearch } from '@/lib/search';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -780,10 +781,8 @@ interface Filters {
 const EMPTY_FILTERS: Filters = { text: '', onlyCostProblems: false, onlyOverListed: false };
 
 function matchesFilters(item: StockItem, marketplaces: MarketplaceOption[], filters: Filters): boolean {
-  if (filters.text) {
-    const q = filters.text.toLowerCase();
-    if (!item.baseStockCode.toLowerCase().includes(q) && !item.name.toLowerCase().includes(q)) return false;
-  }
+  const q = filters.text;
+  if (q && !foldSearch(item.baseStockCode).includes(q) && !foldSearch(item.name).includes(q)) return false;
   if (filters.onlyCostProblems && item.unitCost !== '0') return false;
   if (filters.onlyOverListed && !(totalOffered(item, marketplaces) > item.unitStock)) return false;
   return true;
@@ -810,14 +809,15 @@ function StockTable({
   const columns = useColumnPrefs('stock-columns-v1', columnDefs);
   const visibleColumns = columnDefs.filter((d) => columns.isVisible(d.id));
 
-  const filtered = useMemo(
-    () => items.filter((item) => matchesFilters(item, marketplaces, filters)),
-    [items, marketplaces, filters],
-  );
-  const resetKey = `${filters.text}|${filters.onlyCostProblems}|${filters.onlyOverListed}`;
+  const needle = foldSearch(filters.text);
+  const filtered = useMemo(() => {
+    const normalized = { ...filters, text: needle };
+    return items.filter((item) => matchesFilters(item, marketplaces, normalized));
+  }, [items, marketplaces, filters, needle]);
+  const resetKey = `${needle}|${filters.onlyCostProblems}|${filters.onlyOverListed}`;
   const paged = usePagedRows(filtered, { resetKey });
 
-  const hasActiveFilters = filters.text !== '' || filters.onlyCostProblems || filters.onlyOverListed;
+  const hasActiveFilters = needle !== '' || filters.onlyCostProblems || filters.onlyOverListed;
 
   function exportCsv() {
     // Always the full catalogue, not just the current filter/page: the operator's mental model

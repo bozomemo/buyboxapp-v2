@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mockNavigation, stubFetch } from '@/test-utils';
 import { BrandsClient } from './brands-client';
@@ -21,6 +21,24 @@ afterEach(() => cleanup());
 const PRIMARY_ROUTE = '/api/brands';
 
 describe('BrandsClient', () => {
+  it('matches Turkish and ASCII brand names in either direction without changing the label', async () => {
+    const brands = ['Işık Çözüm', 'Isik Cozum', 'Başka'].map((name, i) => ({
+      id: String(i),
+      marketplaceCode: 'trendyol',
+      name,
+      listingCount: 1,
+    }));
+    stubFetch({ [PRIMARY_ROUTE]: { body: { brands } } });
+    render(<BrandsClient />);
+    await screen.findByText('Başka');
+    for (const value of ['   ISIK COZUM  ', 'İŞİK ÇÖZÜM']) {
+      fireEvent.change(screen.getByLabelText('Marka ara'), { target: { value } });
+      expect(screen.getByText('Işık Çözüm')).toBeTruthy();
+      expect(screen.getByText('Isik Cozum')).toBeTruthy();
+      expect(screen.queryByText('Başka')).toBeNull();
+    }
+  });
+
   it('loading: shows the loading message and does not crash', async () => {
     stubFetch({ [PRIMARY_ROUTE]: { pending: true } });
 

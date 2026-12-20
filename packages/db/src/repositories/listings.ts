@@ -1,7 +1,8 @@
 /**
  * Repositories for `listings` and `listing_campaigns` (doc 05 §4).
  */
-import { and, asc, desc, eq, inArray, like, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lt, sql } from 'drizzle-orm';
+import { searchContains } from '../search.js';
 import type { AppDatabase } from '../client.js';
 import * as mysqlSchema from '../schema/mysql.js';
 import * as postgresSchema from '../schema/postgres.js';
@@ -265,12 +266,13 @@ function buildListingsWhere(schema: any, options: ListingQueryOptions) {
   if (options.brandId) conditions.push(eq(schema.listings.brandId, options.brandId));
   if (options.categoryId) conditions.push(eq(schema.listings.categoryId, options.categoryId));
   if (options.excludeArchived) conditions.push(eq(schema.listings.isArchived, false));
-  if (options.text) {
-    const term = `%${options.text}%`;
-    conditions.push(
-      sql`(${like(schema.listings.productName, term)} or ${like(schema.listings.sellerStockCode, term)} or ${like(schema.listings.baseStockCode, term)})`,
-    );
-  }
+  const search = searchContains(
+    options.text,
+    schema.listings.productName,
+    schema.listings.sellerStockCode,
+    schema.listings.baseStockCode,
+  );
+  if (search) conditions.push(search);
   if (options.phases && options.phases.length > 0) {
     conditions.push(sql`${schema.repricingState.phase} in ${options.phases}`);
   }

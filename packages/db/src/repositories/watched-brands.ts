@@ -274,6 +274,9 @@ export interface WatchedBrandCounts {
   readonly watchedBrandId: string;
   readonly productCount: number;
   readonly unratedCount: number;
+  /** Active subsets for the deep scan and its reversible pause suggestion. */
+  readonly activeProductCount: number;
+  readonly activeUnratedCount: number;
   /**
    * Products whose last **successful** look found nobody selling — lost shelf (2026-09-03).
    *
@@ -377,6 +380,11 @@ export async function suggestedBrandRefs(appDb: AppDatabase): Promise<SuggestedB
 
 export async function watchedBrandCounts(appDb: AppDatabase): Promise<WatchedBrandCounts[]> {
   const unrated = (column: unknown) => sql<number>`sum(case when ${column} = 0 then 1 else 0 end)`;
+  // Match the preview's isActive + unratedOnly predicate. The registry still counts paused cards.
+  const activeCounts = (t: typeof sqliteSchema.trackedProducts | typeof postgresSchema.trackedProducts | typeof mysqlSchema.trackedProducts) => ({
+    activeProductCount: sql<number>`sum(case when ${t.isActive} = true then 1 else 0 end)`,
+    activeUnratedCount: sql<number>`sum(case when ${t.isActive} = true and ${t.ratingCount} = 0 then 1 else 0 end)`,
+  });
   // `is null` / `= false` on a nullable boolean rather than a truthiness test: SQLite stores
   // 0/1 in an integer column, PostgreSQL has a real boolean and MySQL a tinyint, and the three
   // states this feature rests on are exactly what a per-engine truthiness difference breaks.
@@ -389,6 +397,7 @@ export async function watchedBrandCounts(appDb: AppDatabase): Promise<WatchedBra
           watchedBrandId: sqliteSchema.trackedProducts.watchedBrandId,
           productCount: sql<number>`count(*)`,
           unratedCount: unrated(sqliteSchema.trackedProducts.ratingCount),
+          ...activeCounts(sqliteSchema.trackedProducts),
           noSellerCount: noSeller(sqliteSchema.trackedProducts.hasSellers),
           neverLookedCount: neverLooked(sqliteSchema.trackedProducts.hasSellers),
         })
@@ -400,6 +409,7 @@ export async function watchedBrandCounts(appDb: AppDatabase): Promise<WatchedBra
           watchedBrandId: postgresSchema.trackedProducts.watchedBrandId,
           productCount: sql<number>`count(*)`,
           unratedCount: unrated(postgresSchema.trackedProducts.ratingCount),
+          ...activeCounts(postgresSchema.trackedProducts),
           noSellerCount: noSeller(postgresSchema.trackedProducts.hasSellers),
           neverLookedCount: neverLooked(postgresSchema.trackedProducts.hasSellers),
         })
@@ -411,6 +421,7 @@ export async function watchedBrandCounts(appDb: AppDatabase): Promise<WatchedBra
           watchedBrandId: mysqlSchema.trackedProducts.watchedBrandId,
           productCount: sql<number>`count(*)`,
           unratedCount: unrated(mysqlSchema.trackedProducts.ratingCount),
+          ...activeCounts(mysqlSchema.trackedProducts),
           noSellerCount: noSeller(mysqlSchema.trackedProducts.hasSellers),
           neverLookedCount: neverLooked(mysqlSchema.trackedProducts.hasSellers),
         })
@@ -424,6 +435,8 @@ export async function watchedBrandCounts(appDb: AppDatabase): Promise<WatchedBra
       // `count`/`sum` come back as strings on some drivers; normalise once, here.
       productCount: Number(row.productCount),
       unratedCount: Number(row.unratedCount ?? 0),
+      activeProductCount: Number(row.activeProductCount ?? 0),
+      activeUnratedCount: Number(row.activeUnratedCount ?? 0),
       noSellerCount: Number(row.noSellerCount ?? 0),
       neverLookedCount: Number(row.neverLookedCount ?? 0),
     }));

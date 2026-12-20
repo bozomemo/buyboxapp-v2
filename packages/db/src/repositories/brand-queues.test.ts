@@ -155,6 +155,45 @@ for (const dialect of ALL_DIALECTS) {
       expect(found.has('nope')).toBe(false);
     });
 
+    it('folds Turkish grid searches before pagination and before counting queue and product rows', async () => {
+      db = await createTestDb(dialect);
+      const { appDb } = db;
+      await seed(appDb);
+      const name = 'Iğdır Çiğ Köfte ŞÜKRÜ';
+      await brandProductsRepo.updateBrandProduct(appDb, 'bp1', { name, barcode: '064992714307' }, NOW);
+      for (const [i, label] of [name, 'igdir cig kofte sukru', name.normalize('NFD')].entries()) {
+        await trackedProductsRepo.addTrackedProduct(appDb, {
+          id: `search-${i}`,
+          marketplaceCode: 'trendyol',
+          productRef: `SKU-İÇ-${i}`,
+          productUrl: `/p-search-${i}`,
+          label,
+          isActive: true,
+          watchedBrandId: 'own',
+          addedAt: NOW,
+          barcode: i === 0 ? '064992714307' : null,
+        });
+      }
+      for (const text of ['  IGDIR CIG KOFTE SUKRU ', 'İĞDİR ÇİĞ KÖFTE ŞÜKRÜ', 'ığdır çıg kofte sukru']) {
+        const page = { text, limit: 1, offset: 1 };
+        const cards = await trackedProductsRepo.queryTrackedProducts(appDb, page);
+        expect(cards.total).toBe(3);
+        expect(cards.rows).toHaveLength(1);
+        const queue = await brandQueuesRepo.queryUnmatchedCards(appDb, { ...page, newSinceMs: NOW });
+        expect([queue.total, queue.newCount, queue.rows.length]).toEqual([3, 3, 1]);
+        const products = await brandProductsRepo.queryBrandProducts(appDb, { ...page, offset: 0 });
+        expect(products.rows.map((p) => p.name)).toEqual([name]);
+        expect(products.total).toBe(1);
+      }
+      const queue = (text: string) =>
+        brandQueuesRepo.queryUnmatchedCards(appDb, { text, limit: 20, offset: 0, newSinceMs: 0 });
+      expect((await queue(' sku-ıc-1 ')).rows.map((row) => row.id)).toEqual(['search-1']);
+      expect((await queue('064992714307')).total).toBe(1);
+      expect((await queue('064992')).total).toBe(0);
+      expect((await queue('   ')).total).toBe(6);
+      expect((await queue("Iğdır' OR 1=1 --")).total).toBe(0);
+    });
+
     // Review 2026-11-25 O4: a 737-card queue had no search and no brand filter.
     it('narrows the queue by text and by brand', async () => {
       db = await createTestDb(dialect);

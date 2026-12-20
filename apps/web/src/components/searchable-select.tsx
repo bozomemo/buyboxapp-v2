@@ -5,12 +5,12 @@
  * (2026-11-08 seller filters spec §5), where a brand can have hundreds of sellers and a plain
  * `<select>` would mean scrolling through all of them.
  *
- * Matching is client-side over the options it is given, Turkish case-insensitive
- * (`toLocaleLowerCase('tr-TR')`: "ipek" finds "İpek", "ılık" finds "Ilık", which a plain
- * `toLowerCase()` gets wrong). Keyboard: ↑/↓ move the highlight, Enter picks it, Esc closes.
+ * Matching uses the same Turkish folding as table filters, on option labels and hints.
+ * Keyboard: ↑/↓ move the highlight, Enter picks it, Esc closes.
  * Click-outside closes, the same catcher pattern as `ColumnMenu` in `table.tsx`.
  */
 import { useId, useMemo, useRef, useState } from 'react';
+import { foldSearch } from '@/lib/search';
 
 export interface SearchableSelectOption {
   readonly value: string;
@@ -31,10 +31,6 @@ export interface SearchableSelectProps {
   readonly className?: string;
 }
 
-function fold(text: string): string {
-  return text.toLocaleLowerCase('tr-TR');
-}
-
 export function SearchableSelect({
   label,
   value,
@@ -52,9 +48,9 @@ export function SearchableSelect({
   const current = options.find((o) => o.value === value);
   const currentLabel = current?.label ?? 'Tümü';
   const matches = useMemo(() => {
-    const q = fold(query.trim());
+    const q = foldSearch(query);
     if (q === '') return options;
-    return options.filter((o) => fold(`${o.label} ${o.hint ?? ''}`).includes(q));
+    return options.filter((o) => foldSearch(`${o.label} ${o.hint ?? ''}`).includes(q));
   }, [options, query]);
 
   /** Closes and puts focus back on the button, so a keyboard user is not dropped on `<body>`. */

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { foldTr, matchSnippet, searchTopics } from './search';
+import { matchSnippet, searchTopics } from './search';
 import { parseTopic } from './topic';
 
 const topic = (id: string, title: string, body: string) =>
@@ -13,14 +13,12 @@ const LISTINGS = topic('listings', 'İlanlar', 'Fiyat ekranı.');
 const STOCK = topic('stock', 'Stok', 'Her ilan bir stok koduna bağlıdır.');
 const JOBS = topic('jobs', 'İşler', '## Işık durumu\n\nMetin.');
 
-describe('foldTr', () => {
-  it('folds Turkish capitals the Turkish way', () => {
-    expect(foldTr('İlanlar')).toBe(foldTr('ilanlar'));
-    expect(foldTr('IŞIK')).toBe('ışık');
-  });
-});
-
 describe('searchTopics', () => {
+  it('finds Turkish headings and snippets from an ASCII query', () => {
+    expect(searchTopics([LISTINGS, JOBS], '  ISIK ')).toEqual([JOBS]);
+    expect(matchSnippet('Özet. Işık durumu.', '  ISIK ')).toBe('Işık durumu.');
+  });
+
   it('returns every topic for an empty or blank query', () => {
     expect(searchTopics([LISTINGS, STOCK], '   ')).toEqual([LISTINGS, STOCK]);
   });
@@ -51,6 +49,7 @@ describe('searchTopics synonyms', () => {
 
   it('finds "parola" topics from "şifre"', () => {
     expect(searchTopics([OTHER, PASSWORD], 'ŞİFRE')).toEqual([PASSWORD]);
+    expect(searchTopics([OTHER, PASSWORD], ' sifre ')).toEqual([PASSWORD]);
   });
 
   it('finds "taban fiyat" from "dip fiyat" and "minimum fiyat"', () => {

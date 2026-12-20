@@ -22,7 +22,7 @@ routes:
 
 - **Pazaryeri**: **Tümü**, **Trendyol** veya **Hepsiburada**.
 - **Marka**: Bir markanın ilanlarını gösterir. Parantez içinde markanın ilan sayısı yazar. Pazaryeri seçiliyse yalnızca o pazaryerinin markaları listelenir. [Markalar](/rehber/brands) ekranından bir markaya tıklayarak da gelebilirsiniz.
-- **Ara (ürün adı / stok kodu / SKU)**: Ürün adında, stok kodunda veya pazaryeri SKU'sunda arar.
+- **Ara (ürün adı / stok kodu / SKU)** ürün adında, stok kodunda veya pazaryeri SKU'sunda arar. Arama kutusu ve metin filtreleri büyük ve küçük harfleri, Türkçe harflerle karşılıklarını ve baştaki veya sondaki boşlukları ayırt etmez. Örneğin **sut** yazarak **Süt** içeren adları bulabilirsiniz.
 - Faz düğmeleri: **Arıyor**, **Tırmanıyor**, **İnceltiyor**, **Optimum**, **Bloke**. Bir veya birkaçını seçebilirsiniz. Seçili düğme dolu renkte görünür.
 - **Satılabilir**, **Kilitli**, **Otomasyon**, **Gözlem**, **Kara Liste**: Her biri için **herhangi**, **evet** veya **hayır** seçin.
 - **Temizle**: Bir filtre açıkken görünür ve tüm filtreleri kaldırır.

@@ -140,19 +140,40 @@ describe('HepsiburadaBrandCatalogueSource', () => {
   const source = (fetchFn: typeof fetch, nowMs = () => 1_000) =>
     new HepsiburadaBrandCatalogueSource({ fetchFn, userAgent, nowMs, burst: 50 });
 
-  it('addresses the catalogue by search term, and pages with `sayfa`', () => {
+  it('pins newest first on the initial and subsequent keyword pages', () => {
     const instance = source(async () => respond(CATALOGUE_HTML));
-    expect(instance.buildUrl(QUERY, 1)).toBe('https://www.hepsiburada.com/ara?q=whiskas');
-    expect(instance.buildUrl(QUERY, 4)).toBe('https://www.hepsiburada.com/ara?q=whiskas&sayfa=4');
+    expect(instance.buildUrl(QUERY, 1)).toBe('https://www.hepsiburada.com/ara?q=whiskas&siralama=enyeni');
+    expect(instance.buildUrl(QUERY, 4)).toBe('https://www.hepsiburada.com/ara?q=whiskas&sayfa=4&siralama=enyeni');
   });
 
-  it('refuses a brand-ref-only query rather than sweeping something else', () => {
-    // `?markalar=whiskas` alone redirects to the home page, and combined with a search term it
-    // changes nothing — measured 2026-08-28. There is no brand-id catalogue here to sweep.
+  it('keeps user input inside q and sends a single sort parameter', () => {
     const instance = source(async () => respond(CATALOGUE_HTML));
-    expect(() => instance.buildUrl({ brandRef: 'whiskas', searchTerm: null }, 1)).toThrow(
-      BrandCatalogueError,
-    );
+    const searchTerm = 'Kedi + Köpek&siralama=azalanfiyat&sayfa=8';
+    const url = new URL(instance.buildUrl({ brandRef: null, searchTerm }, 2));
+    expect(url.searchParams.get('q')).toBe(searchTerm);
+    expect(url.searchParams.getAll('sayfa')).toEqual(['2']);
+    expect(url.searchParams.getAll('siralama')).toEqual(['enyeni']);
+  });
+
+  it('uses the configured public brand path independently of deployment settings', async () => {
+    const instance = source(async () => respond(CATALOGUE_HTML));
+    const query = { brandRef: ' Acana ', searchTerm: null };
+    expect(instance.buildUrl(query, 1)).toBe('https://www.hepsiburada.com/acana?siralama=enyeni');
+    expect(instance.buildUrl(query, 2)).toBe('https://www.hepsiburada.com/acana?sayfa=2&siralama=enyeni');
+    expect((await instance.fetchPage(QUERY, 1)).lastPage).toBe(16);
+  });
+
+  it.each(['1234', '//example.org', 'a/b', '../acana', 'a?b', 'a%2fb', '#x'])('refuses invalid slug %s', (brandRef) => {
+    const instance = source(async () => respond(CATALOGUE_HTML));
+    expect(() => instance.buildUrl({ brandRef, searchTerm: null }, 1)).toThrow(BrandCatalogueError);
+  });
+
+  it('ends on a deep 404 but reports a missing first page and server errors', async () => {
+    const missing = source(async () => respond('missing', 404));
+    await expect(missing.fetchPage(QUERY, 29)).resolves.toMatchObject({ products: [], pageIndex: 29 });
+    await expect(missing.fetchPage(QUERY, 1)).rejects.toMatchObject({ httpStatus: 404 });
+    const broken = source(async () => respond('error', 500));
+    await expect(broken.fetchPage(QUERY, 2)).rejects.toMatchObject({ httpStatus: 500 });
   });
 
   it('identifies itself honestly and sends no browser-shaped header', async () => {

@@ -1,7 +1,7 @@
 import { recent, bounds, isRange } from '@/components/brand-date/dates';
-import { brandProductsRepo } from '@buybox/db';
+import { brandProductsRepo, trackedProductsRepo } from '@buybox/db';
 import { getAppDb } from '@/lib/server/db';
-import { productRow, type ListingRow } from './listings-data';
+import { productRow, favouriteRows, type ListingRow } from './listings-data';
 import { matches, readFilters, foldSearch } from './column-values';
 
 export type ListingParams = {
@@ -34,25 +34,33 @@ export async function queryListings(
   let total = 0;
   const rows: ListingRow[] = [];
   const needle = foldSearch(q);
-  if (!filtered && !needle && !compare) {
-    const batch = await brandProductsRepo.queryBrandProducts(db, { text: q, limit, offset });
-    total = batch.total;
-    rows.push(...(await Promise.all(batch.rows.map(loadRow))));
-  } else {
+  // Stock products, then standalone favourites. Apply the page only once across
+  // both sources. Plain navigation needs at most one batch from each source.
+  async function collect<T>(
+    fetchBatch: (start: number, size: number) => Promise<{ rows: T[]; total: number }>,
+    terms: (item: T) => (string | null | undefined)[],
+    hydrate: (items: T[]) => Promise<ListingRow[]>,
+  ) {
+    if (!filtered && !needle && !compare) {
+      const remaining = limit - rows.length;
+      const batch = await fetchBatch(Math.max(0, offset - total), remaining || 1);
+      total += batch.total;
+      if (remaining && batch.rows.length) rows.push(...(await hydrate(batch.rows)));
+      return;
+    }
     for (let start = 0; ;) {
-      const batch = await brandProductsRepo.queryBrandProducts(db, { limit, offset: start });
+      const batch = await fetchBatch(start, limit);
       const candidates = batch.rows.filter(
-        (p) => !needle || [p.name, p.barcode ?? ''].some((value) => foldSearch(value).includes(needle)),
+        (item) => !needle || terms(item).some((value) => foldSearch(value ?? '').includes(needle)),
       );
       if (!filtered && !compare) {
         const slice = candidates.slice(Math.max(0, offset - total), Math.max(0, offset + limit - total));
-        rows.push(...(await Promise.all(slice.map(loadRow))));
+        if (slice.length) rows.push(...(await hydrate(slice)));
         total += candidates.length;
-      } else {
-        const products = await Promise.all(candidates.map(loadRow));
-        for (const product of products) {
-          if (!matches(product, filters)) continue;
-          if (compare || (total >= offset && rows.length < limit)) rows.push(product);
+      } else if (candidates.length) {
+        for (const row of await hydrate(candidates)) {
+          if (!matches(row, filters)) continue;
+          if (compare || (total >= offset && rows.length < limit)) rows.push(row);
           total++;
         }
       }
@@ -60,7 +68,23 @@ export async function queryListings(
       if (!batch.rows.length || start >= batch.total) break;
     }
   }
-
+  await collect(
+    (offset, limit) => brandProductsRepo.queryBrandProducts(db, { limit, offset }),
+    (p) => [p.name, p.barcode],
+    (products) => Promise.all(products.map(loadRow)),
+  );
+  await collect(
+    (offset, limit) =>
+      trackedProductsRepo.queryTrackedProducts(db, {
+        unlinkedFavouritesOnly: true,
+        limit,
+        offset,
+        sort: 'label',
+        sortDir: 'asc',
+      }),
+    (c) => [c.label, c.productRef, c.barcode, c.brandName],
+    (cards) => favouriteRows(cards, since, until),
+  );
   // A sorted page is sliced only after all candidate batches have been compared.
   if (compare) rows.sort(compare);
   return {

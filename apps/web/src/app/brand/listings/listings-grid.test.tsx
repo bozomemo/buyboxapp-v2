@@ -25,13 +25,17 @@ function ListingsGrid({ rows, openFilters }: { rows: ListingRow[]; openFilters?:
 }
 
 const { query } = vi.hoisted(() => ({ query: vi.fn() }));
-vi.mock('@buybox/db', () => ({ brandProductsRepo: { queryBrandProducts: query }, trackedProductsRepo: {} }));
+vi.mock('@buybox/db', () => ({
+  brandProductsRepo: { queryBrandProducts: query },
+  trackedProductsRepo: { queryTrackedProducts: async () => ({ rows: [], total: 0 }) },
+}));
 vi.mock('@/lib/server/db', () => ({ getAppDb: () => ({}) }));
 vi.mock('@/lib/server/auth/page-guard', () => ({ requirePermission: async () => ({ ok: true }) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 afterEach(cleanup);
 
 const row: ListingRow = {
+  unlinked: false,
   stock: '7',
   id: 'stock-1',
   name: 'Mama',
@@ -82,12 +86,42 @@ it('keeps multiple marketplace lanes and their distinct actions on one stock row
   );
 });
 
+it('opens a standalone favourite through the tracked card and displays the offer without a stock link', () => {
+  const favourite: ListingRow = {
+    ...row,
+    unlinked: true,
+    stock: null,
+    referencePrice: '—',
+    name: 'Felicia',
+    id: 'favourite:hb',
+    lanes: [
+      {
+        ...row.lanes[0]!,
+        multiplier: 1,
+        detail: { buyboxSeller: 'PETNOSSA', isFavourite: true } as NonNullable<
+          ListingRow['lanes'][number]['detail']
+        >,
+      },
+    ],
+  };
+  const { container } = render(<ListingsGrid rows={[favourite]} />);
+  expect(screen.getByRole('link', { name: 'Felicia' }).getAttribute('href')).toBe('/tracked-products/hb');
+  expect(screen.getByText('PETNOSSA')).toBeTruthy();
+  expect(screen.getByText('₺150,00')).toBeTruthy();
+  expect(screen.getByText('Eşleşmedi')).toBeTruthy();
+  expect(container.querySelector('a[href^="/brand/products/"]')).toBeNull();
+  expect(matches(favourite, readFilters(JSON.stringify({ match: 'eşleşti' })))).toBe(false);
+  expect(matches(favourite, readFilters(JSON.stringify({ match: 'eşleşmedi', seller: 'petnossa' })))).toBe(
+    true,
+  );
+});
+
 it('passes search and page offset to the repository and uses the server total', async () => {
   query.mockResolvedValue({ rows: [], total: 72 });
   render(await Page({ searchParams: Promise.resolve({ page: '2' }) }));
-  expect(query).toHaveBeenCalledWith({}, { text: '', limit: 30, offset: 30 });
+  expect(query).toHaveBeenCalledWith({}, { limit: 30, offset: 30 });
   expect(screen.getByText(/72 ürün/)).toBeTruthy();
-  expect(screen.getByText('Bu sayfada stok ürünü yok.')).toBeTruthy();
+  expect(screen.getByText('Bu sayfada ürün yok.')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Sonraki sayfa' }).hasAttribute('disabled')).toBe(false);
   expect(screen.getByText('Sayfa 2 / 3')).toBeTruthy();
 });

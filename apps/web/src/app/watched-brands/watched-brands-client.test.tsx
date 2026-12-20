@@ -135,6 +135,73 @@ describe('WatchedBrandsClient', () => {
   });
 });
 
+describe('Değerlendirmesi olmayanları duraklat', () => {
+  it('distinguishes two Orijen suggestions by marketplace next to the brand and on the action', async () => {
+    const suggestions = ['trendyol', 'hepsiburada'].map((marketplaceCode) => ({
+      watchedBrandId: 'brand-' + marketplaceCode, marketplaceCode, label: 'Orijen',
+      productCount: 100, unratedCount: 20, share: 0.2, currentScanMinutes: 3, prunedScanMinutes: 2,
+    }));
+    stubFetch({
+      '/api/watched-brands': { body: { groups: [{ id: 'g1', name: 'Markalar', note: null, brands: [] }] } },
+      '/api/tracked-products/prune-suggestion': { body: { suggestions } },
+    });
+    render(<WatchedBrandsClient />);
+    for (const market of ['Trendyol', 'Hepsiburada']) {
+      const button = await screen.findByRole('button', {
+        name: 'Değerlendirmesi olmayanları duraklat', description: 'Orijen ' + market,
+      });
+      const row = within(button.closest('li')!);
+      expect(row.getByText('Orijen')).toBeTruthy();
+      expect(row.getByText(market)).toBeTruthy();
+    }
+  });
+
+  async function open(ids: string[], total: number) {
+    let remaining = 3;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/watched-brands') {
+        return Response.json({ groups: [{ id: 'g1', name: 'Markalar', note: null, brands: [] }] });
+      }
+      if (url === '/api/tracked-products/prune-suggestion') {
+        if (init?.method === 'POST') {
+          expect(JSON.parse(String(init.body))).toEqual({ watchedBrandId: 'hb' });
+          remaining = total;
+          return Response.json({ ids, total });
+        }
+        return Response.json({ suggestions: remaining ? [{
+          label: 'Orijen', marketplaceCode: 'hepsiburada', watchedBrandId: 'hb', productCount: 12,
+          unratedCount: remaining, share: remaining / 12, currentScanMinutes: 1, prunedScanMinutes: 1,
+        }] : [] });
+      }
+      if (url === '/api/tracked-products' && init?.method === 'PATCH') {
+        expect(JSON.parse(String(init.body))).toEqual({ ids, isActive: false });
+        remaining -= ids.length;
+        return Response.json({ ok: true, updated: ids.length });
+      }
+      throw new Error(url);
+    }));
+    render(<WatchedBrandsClient />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Değerlendirmesi olmayanları duraklat' }));
+  }
+
+  it('shows the marketplace, exact batch and remaining count after confirmation', async () => {
+    await open(['a', 'b'], 3);
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog.textContent).toContain('Orijen · Hepsiburada');
+    expect(dialog.textContent).toContain('2 ürün duraklatılacak');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Duraklat' }));
+    expect(await screen.findByText(/2 ürün duraklatıldı\. Kalan 1 ürün/)).toBeTruthy();
+    await waitFor(() => expect(screen.getByText('1', { selector: 'strong' })).toBeTruthy());
+  });
+
+  it('refreshes a stale suggestion and explains why there is no confirmation', async () => {
+    await open([], 0);
+    expect(await screen.findByText(/Duraklatılacak ürün kalmadı/)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Değerlendirmesi olmayanları duraklat' })).toBeNull());
+    expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false);
+  });
+});
+
 // Review 2026-11-25 Y12: Kaldır left every product the brand found in tracking.
 describe('Kaldır', () => {
   const BRAND = {

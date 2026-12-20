@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { stubFetch } from '@/test-utils';
 import { CrossMarketplaceClient } from './cross-marketplace-client';
@@ -71,11 +71,11 @@ describe('CrossMarketplaceClient', () => {
               barcode: '8690000000001',
               leftId: 'l1',
               leftProductRef: 'TY-1',
-              leftLabel: 'Whiskas 1 Kg',
+              leftLabel: 'Whiskas 1 Kg Tavuklu',
               leftUrl: 'https://www.trendyol.com/x',
               rightId: 'r1',
               rightProductRef: 'HB-1',
-              rightLabel: 'Whiskas 1 Kg',
+              rightLabel: 'Whiskas 1 Kg Balıklı',
               rightUrl: 'https://www.hepsiburada.com/x',
             },
           ],
@@ -87,6 +87,13 @@ describe('CrossMarketplaceClient', () => {
     render(<CrossMarketplaceClient />);
 
     expect(await screen.findByText('8690000000001')).toBeTruthy();
+    const input = screen.getByRole('searchbox', { name: 'Barkod veya ürün adına göre filtrele' });
+    fireEvent.change(input, { target: { value: 'yok' } });
+    expect(screen.queryByText('8690000000001')).toBeNull();
+    for (const value of ['  BALIKLI ', 'TAVÜKLÜ', ' 869000 ']) {
+      fireEvent.change(input, { target: { value } });
+      expect(screen.getByText('8690000000001')).toBeTruthy();
+    }
   });
 
   describe('redesign (plan 2026-11-03 phase 2, Task 8)', () => {

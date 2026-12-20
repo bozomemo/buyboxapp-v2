@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { usePagedRows, useColumnPrefs, ResizableTh } from '@/components/table';
 import { NativeTable } from './native-table';
-import { compareFilter, foldSearch } from './filters';
+import { compareFilter, foldSearch, textMatches } from './filters';
 
 afterEach(() => {
   cleanup();
@@ -180,6 +180,22 @@ it('reflects side panel changes in the existing column preferences', () => {
   expect(screen.queryByText('a')).toBeNull();
   expect(JSON.parse(localStorage.getItem('existing')!).hidden).toEqual(['a']);
 });
+it('treats every Turkish spelling in either direction identically for all six text filters', () => {
+  for (const group of ['iİıI', 'uUüÜ', 'oOöÖ', 'cCçÇ', 'gGğĞ', 'sSşŞ']) {
+    for (const char of group) {
+      for (const variant of group) {
+        const filter = `  ${variant}  `;
+        for (const type of ['contains', 'equals', 'startsWith', 'endsWith'] as const) {
+          expect(textMatches([char], { type, filter })).toBe(true);
+        }
+        for (const type of ['notContains', 'notEqual'] as const) {
+          expect(textMatches([char], { type, filter })).toBe(false);
+        }
+      }
+    }
+  }
+});
+
 it('normalizes Turkish search and evaluates dates on Istanbul calendar days', () => {
   expect(foldSearch('  Iıiİ ŞÜĞÖÇ   ')).toBe('iiii sugoc');
   expect(

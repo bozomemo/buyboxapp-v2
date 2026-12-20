@@ -4,7 +4,7 @@ Tarih: 2026-11-20. Durum: **öneri** — ürün sahibinin okuması ve seçmesi i
 spesifikasyon değil; seçilenler doc 17'ye taşınır ve doc 12'de bir faza bağlanır.
 
 Kapsam: `/brand/*`, `/watched-brands/*`, `/tracked-products` ekranları ve onları besleyen işler
-(doc 17, doc 06 §12.4, doc 05 §5). Satış modülüne dokunan hiçbir öneri yok.
+(doc 17, doc 06 §12.4, doc 05 §5). §10’daki kurulum seçeneği bu kapsamın dışında, ayrı bir değerlendirme konusudur.
 
 ---
 
@@ -589,3 +589,22 @@ Seçimden önce cevaplanması işi değiştirecek sorular:
 
 Her adım ayrı bir spec ve ayrı bir faz olur (doc 12). Her biri kendi testleriyle ve Rehber
 güncellemesiyle gelir (doc 19 §7).
+
+---
+
+## 10. İleride değerlendirilecek konu — Marka ve Satış modüllerinin ayrılması
+
+**13 Aralık 2026 kararı — Ertelendi.** Bu konu §9’daki geliştirme planının dışında tutuldu.
+Mevcut kurulumlar ve modül ayarları aynen devam eder.
+
+- **Kurulum kilidi.** Bir müşteride yalnızca Marka Denetimi kullanılacaksa ve yöneticilerin
+  Satış modülünü yeniden açamaması gerekiyorsa `INSTALL_MODULE=brand` seçeneği değerlendirilebilir.
+  Kilit etkin olduğunda ekranlar, API, kurulum sihirbazı ve worker aynı kurala uymalı.
+  Güncelleme veya veritabanı geri yükleme işlemi kilidi kaldırmamalı. Kilit tanımlanmayan
+  kurulumlarda mevcut modül seçimi korunmalı.
+- **Ayrı kurulumlar.** Satış modülü bağımsız bir ürün olarak kullanılmaya başlanırsa ayrı
+  servisler ve veritabanları ile giriş ekranından uygulama seçimi ayrıca değerlendirilebilir.
+
+Önceki çalışma `feature/brand-install-lock` dalında (`2014826`) bulunuyor. Konu yeniden
+gündeme gelirse eski tasarım ve testler güncel kodla karşılaştırılacak. Bu aşamada dalın
+birleştirilmesi veya silinmesi planlanmıyor.

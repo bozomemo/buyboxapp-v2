@@ -550,7 +550,7 @@ export function ListingsClient() {
     const params = new URLSearchParams();
     if (filters.marketplaceCode) params.set('marketplaceCode', filters.marketplaceCode);
     if (filters.phases.length > 0) params.set('phases', filters.phases.join(','));
-    if (filters.text) params.set('text', filters.text);
+    if (filters.text.trim()) params.set('text', filters.text.trim());
     if (filters.isSalable !== undefined) params.set('isSalable', String(filters.isSalable));
     if (filters.isLocked !== undefined) params.set('isLocked', String(filters.isLocked));
     if (filters.repriceEnabled !== undefined) params.set('repriceEnabled', String(filters.repriceEnabled));
@@ -638,7 +638,7 @@ export function ListingsClient() {
   const hasActiveFilters =
     filters.marketplaceCode !== '' ||
     filters.phases.length > 0 ||
-    filters.text !== '' ||
+    filters.text.trim() !== '' ||
     filters.isSalable !== undefined ||
     filters.isLocked !== undefined ||
     filters.repriceEnabled !== undefined ||

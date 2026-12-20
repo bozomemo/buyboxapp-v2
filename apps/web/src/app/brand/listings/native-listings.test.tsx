@@ -9,9 +9,15 @@ const restore = (raw: string | null) => readLayout(raw, defaults());
 import { defaults, exportRows, readSort, comparator, storage } from './columns';
 
 const { query, replace } = vi.hoisted(() => ({ query: vi.fn(), replace: vi.fn() }));
-vi.mock('@buybox/db', () => ({ brandProductsRepo: { queryBrandProducts: query } }));
+vi.mock('@buybox/db', () => ({
+  brandProductsRepo: { queryBrandProducts: query },
+  trackedProductsRepo: { queryTrackedProducts: async () => ({ rows: [], total: 0 }) },
+}));
 vi.mock('@/lib/server/db', () => ({ getAppDb: () => ({}) }));
-vi.mock('@/app/brand/listings/listings-data', () => ({ productRow: async (r: ListingRow) => r }));
+vi.mock('@/app/brand/listings/listings-data', () => ({
+  productRow: async (r: ListingRow) => r,
+  favouriteRows: async () => [],
+}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace, push: vi.fn() }) }));
 afterEach(() => {
   cleanup();
@@ -19,6 +25,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 const row: ListingRow = {
+  unlinked: false,
   stock: '7',
   id: 'stock-1',
   name: 'Mama',

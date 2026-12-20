@@ -11,10 +11,11 @@ import { marketName, shortDate } from './brand-overview/details';
 import css from './brand-overview/overview.module.css';
 
 type ResponseState = { key: string; data: Overview };
-function params(range: DateRange, brand: string, market: string) {
+function params(range: DateRange, brand: string, market: string, all: boolean) {
   const p = new URLSearchParams(range);
   if (brand) p.set('brand', brand);
   if (market) p.set('market', market);
+  if (all) p.set('scope', 'all');
   return p.toString();
 }
 export function PeriodDashboard() {
@@ -24,7 +25,8 @@ export function PeriodDashboard() {
   const range = isRange(from, to) ? { from, to } : recentMonth();
   const brand = url.get('brand') ?? '',
     market = url.get('market') ?? '';
-  const query = params(range, brand, market);
+  const all = url.get('scope') === 'all';
+  const query = params(range, brand, market, all);
   const [reply, setReply] = useState<ResponseState>();
   const [failure, setFailure] = useState('');
   const [version, refresh] = useState(0);
@@ -45,9 +47,9 @@ export function PeriodDashboard() {
       });
     return () => cancel.abort();
   }, [query, version]);
-  function apply(r: DateRange, b: string, m: string) {
+  function apply(r: DateRange, b: string, m: string, includeAll = all) {
     setFailure('');
-    window.history.pushState(null, '', '/?' + params(r, b, m));
+    window.history.pushState(null, '', '/?' + params(r, b, m, includeAll));
     window.scrollTo(0, 0);
   }
   const current = range.to >= turkeyDate(Date.now());
@@ -67,6 +69,15 @@ export function PeriodDashboard() {
           </div>
         </div>
         <div className={css.filters}>
+          <select
+            aria-label="Ürün kapsamı"
+            title="İlanlarım, bir ürüne bağlı veya favori kartları kapsar. Her iki seçimde de yalnız takibi açık kartlar hesaplanır."
+            value={all ? 'all' : 'listed'}
+            onChange={(e) => apply(range, brand, market, e.target.value === 'all')}
+          >
+            <option value="listed">İlanlarım</option>
+            <option value="all">Tüm takip edilen ürünler</option>
+          </select>
           <select aria-label="Marka" value={brand} onChange={(e) => apply(range, e.target.value, market)}>
             <option value="">Tüm markalar</option>
             {(reply?.data.brands ?? (brand ? [brand] : [])).map((b) => (
@@ -111,8 +122,17 @@ export function PeriodDashboard() {
         <div className={css.empty} role="status">
           <Icon icon={Inbox} size={20} />
           <h2>{[brand, market && marketName(market)].filter(Boolean).join(' · ') || 'Ürün kartları'}</h2>
-          <p>Bu seçim için kayıtlı ürün kartı yok.</p>
-          <button className={css.link} onClick={() => apply(recentMonth(), '', '')}>
+          <p>
+            {all
+              ? 'Bu seçim için takibi açık ürün kartı yok.'
+              : 'Bu seçimde takibi açık, eşleşmiş veya favori kart yok.'}
+          </p>
+          {!all && (
+            <button className={css.link} onClick={() => apply(range, brand, market, true)}>
+              Tüm takip edilen ürünleri göster
+            </button>
+          )}
+          <button className={css.link} onClick={() => apply(recentMonth(), '', '', false)}>
             Filtreleri temizle
           </button>
         </div>

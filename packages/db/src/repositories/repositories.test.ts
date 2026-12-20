@@ -312,7 +312,7 @@ describe.each(ALL_DIALECTS)('repositories on %s', (dialect) => {
       baseStockCode,
       unitCount: 1,
       isBundle: false,
-      productName: 'Gadget',
+      productName: 'Gadget Işığı Üçlü',
       price: 3000n,
       listPrice: null,
       customerPrice: null,
@@ -357,6 +357,9 @@ describe.each(ALL_DIALECTS)('repositories on %s', (dialect) => {
 
     const byText = await listingsRepo.queryListings(appDb, { text: 'Gadget', limit: 10, offset: 0 });
     expect(byText.rows.map((r) => r.id)).toEqual([secondId]);
+    const folded = await listingsRepo.queryListings(appDb, { text: '  ISIGI uclu ', limit: 1, offset: 0 });
+    expect(folded.rows.map((r) => r.id)).toEqual([secondId]);
+    expect(folded.total).toBe(1);
 
     const locked = await listingsRepo.queryListings(appDb, { isLocked: true, limit: 10, offset: 0 });
     expect(locked.rows.map((r) => r.id)).toEqual([secondId]);

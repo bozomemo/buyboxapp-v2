@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon, Search, X } from '@/components/icon';
 import { formatMoney, formatNumber as count, formatPercent } from '@/lib/format';
 import { MARKETPLACE_LABELS } from '@/lib/labels';
+import { foldSearch } from '@/lib/search';
 import type { Overview, Store } from '@/lib/server/overview';
 import css from './overview.module.css';
 
@@ -33,22 +34,13 @@ export const storeUrl = (s: Pick<Store, 'market' | 'ref'>, report: Overview) =>
 export const productUrl = (id: string, query: string) =>
   '/tracked-products/' + encodeURIComponent(id) + '?' + query + '#history-heading';
 
-function normalize(text: string) {
-  return text
-    .toLowerCase()
-    .replaceAll('ı', 'i')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim();
-}
-
 export function DetailList({ detail, close }: { detail: Detail; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [term, setTerm] = useState('');
   const [page, setPage] = useState(0);
-  const needle = normalize(term);
+  const needle = foldSearch(term);
   const rows = needle
-    ? detail.rows.filter((row) => normalize(row.title + ' ' + row.note + ' ' + row.value).includes(needle))
+    ? detail.rows.filter((row) => foldSearch(row.title + ' ' + row.note + ' ' + row.value).includes(needle))
     : detail.rows;
   const step = 30;
   const list = useRef<HTMLDivElement>(null);

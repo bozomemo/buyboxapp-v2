@@ -1,3 +1,7 @@
+import { foldSearch } from '@/lib/search';
+
+export { foldSearch };
+
 export const operators = ['contains', 'notContains', 'equals', 'notEqual', 'startsWith', 'endsWith'] as const;
 export const comparisons = [
   'equals',
@@ -10,10 +14,6 @@ export const comparisons = [
 type Operator = (typeof operators)[number] | (typeof comparisons)[number];
 type Rule = { type: Operator; filter: string };
 export type Filters = Record<string, Rule>;
-
-export function foldSearch(value: string) {
-  return value.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/ı/g, 'i');
-}
 
 export function textMatches(values: string[], rule: Rule) {
   const needle = foldSearch(rule.filter);

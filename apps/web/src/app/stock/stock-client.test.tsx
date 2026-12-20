@@ -217,5 +217,12 @@ describe('StockClient for an İzleyici', () => {
     expect(screen.getByRole('button', { name: 'Ürün Ekle' }).matches(':disabled')).toBe(true);
     expect(screen.getByRole('button', { name: 'Yeni Paket' }).matches(':disabled')).toBe(true);
     expect(screen.getByRole('button', { name: "Excel'e Aktar" }).matches(':disabled')).toBe(false);
+    const input = screen.getByLabelText('Ara (stok kodu / ürün ismi)');
+    fireEvent.change(input, { target: { value: 'yok' } });
+    expect(screen.queryByText('Test Ürünü')).toBeNull();
+    fireEvent.change(input, { target: { value: '  tEsT URUNU  ' } });
+    expect(screen.getByText('Test Ürünü')).toBeTruthy();
+    fireEvent.change(input, { target: { value: '  baŞe1  ' } });
+    expect(screen.getByText('Test Ürünü')).toBeTruthy();
   });
 });

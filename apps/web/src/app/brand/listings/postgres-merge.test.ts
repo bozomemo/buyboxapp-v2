@@ -12,7 +12,7 @@ import {
   sellerIdentitiesRepo,
   watchedBrandsRepo,
 } from '@buybox/db';
-import { recent } from '@/components/brand-date/dates';
+import { recent, turkeyDate } from '@/components/brand-date/dates';
 import { GET as overview } from '@/app/api/brand-reports/overview/route';
 import { GET as sellerPeriod } from '@/app/api/brand-reports/seller-period/route';
 import { GET as trackedOptions } from '@/app/api/tracked-products/sellers/route';
@@ -22,6 +22,8 @@ import { routeContext, signIn, withCookie } from '@/lib/server/auth/test-auth';
 import { GET as sellerReport, POST as pair } from '@/app/api/brand-reports/sellers/route';
 import { GET as sellerDetail } from '@/app/api/competitors/sellers/[marketplace]/[ref]/route';
 import { GET as trackedDetail } from '@/app/api/tracked-products/[id]/route';
+import { queryListings } from './query-listings';
+import { comparator, exportRows, defaults } from './columns';
 import { productRow } from './listings-data';
 import { matches, readFilters } from './column-values';
 import { queueNewSellerIdentities } from '../../../../../../packages/jobs/dist/pipeline/discover-seller-identities.js';
@@ -425,6 +427,166 @@ it.skipIf(!url)(
           expect.objectContaining({ id: 'trendyol', brand: 'Markasız' }),
         ]),
       );
+
+      // A separate brand exercises both scope and historical boundaries. The
+      // background audit is never run, so all period findings must come from these offers.
+      const day = 86400000;
+      const past = now - 5 * day;
+      await watchedBrandsRepo.createWatchedBrand(db, {
+        ...brand,
+        id: 'felicia',
+        label: 'Felicia',
+        brandRef: 'felicia',
+      });
+      await brandProductsRepo.insertBrandProduct(db, {
+        id: 'food',
+        name: 'Kedi maması',
+        referencePrice: 10000n,
+        minPrice: null,
+        maxPrice: null,
+        barcode: 'F-100',
+        referencePriceSource: null,
+        unitPrice: null,
+        desi: null,
+        source: 'manual',
+        createdAt: past - day,
+        updatedAt: past - day,
+      });
+      for (const id of ['linked', 'star', 'catalogue', 'paused']) {
+        await trackedProductsRepo.addTrackedProduct(db, {
+          id,
+          marketplaceCode: 'trendyol',
+          productRef: 'test-' + id,
+          productUrl: 'https://example.invalid/' + id,
+          label: id === 'star' ? 'Felicia Tavuklu 2 kg' : id,
+          brandName: 'Felicia',
+          watchedBrandId: 'felicia',
+          viaSearchTerm: id === 'catalogue',
+          viaBrandRef: id !== 'catalogue',
+          isActive: id !== 'paused',
+          addedAt: past - day,
+        });
+        if (id !== 'catalogue')
+          await trackedProductsRepo.setTrackedProductFavourite(db, id, true, past - day);
+        if (id === 'linked')
+          expect(
+            (
+              await brandProductsRepo.linkCard(db, {
+                id: 'linked-1',
+                brandProductId: 'food',
+                trackedProductId: id,
+                unitMultiplier: 2,
+                isPrimary: true,
+                linkSource: 'manual',
+                linkedAt: past - day,
+              })
+            ).ok,
+          ).toBe(true);
+        for (const [i, price] of [15000n, 21000n].entries()) {
+          const at = past + i * day;
+          await trackedProductsRepo.recordTrackedProductLook(db, {
+            trackedProductId: id,
+            observedAt: at,
+            offersHash: id + i,
+            rows: [
+              {
+                id: newId(),
+                trackedProductId: id,
+                observedAt: at,
+                status: 'ok',
+                rank: 1,
+                sellerName: id === 'star' ? 'PETNOSSA' : id,
+                sellerRef: id + '-store',
+                price,
+                finalPrice: null,
+                offeredStock: 1,
+              },
+            ],
+          });
+        }
+      }
+      await trackedProductsRepo.addTrackedProduct(db, {
+        id: 'future-favourite',
+        marketplaceCode: 'trendyol',
+        productRef: 'future-favourite',
+        productUrl: 'https://example.invalid/future',
+        label: 'future',
+        isActive: true,
+        watchedBrandId: 'felicia',
+        addedAt: past + 2 * day,
+      });
+      const periodQuery = (at: number, all = false) =>
+        new URLSearchParams({
+          brand: 'Felicia',
+          market: 'trendyol',
+          from: turkeyDate(at),
+          to: turkeyDate(at),
+          ...(all ? { scope: 'all' } : {}),
+        }).toString();
+      const overviewAt = async (at: number, all = false) => {
+        const res = await overview(
+          request('/api/brand-reports/overview?' + periodQuery(at, all)),
+          routeContext(),
+        );
+        expect(res.status).toBe(200);
+        return (await res.json()) as import('@/lib/server/overview').Overview;
+      };
+      const listed = await overviewAt(past);
+      expect(listed.cards.map((c) => c.id).sort()).toEqual(['linked', 'star']);
+      expect(listed.cohorts.active).toHaveLength(2);
+      expect(listed.buybox).toHaveLength(2);
+      expect(listed.cuts).toMatchObject([{ product: 'linked', pct: 25 }]);
+      expect(listed.findings.map((f) => f.kind)).toEqual(['belowReferencePrice']);
+      const all = await overviewAt(past, true);
+      expect(all.cards.map((c) => c.id).sort()).toEqual(['catalogue', 'linked', 'star']);
+      expect(all.trend.at(-1)).toMatchObject({ sellers: 3, price: '15000' });
+      expect(all.findings).toContainEqual(
+        expect.objectContaining({ kind: 'brandRefDisagreement', product: 'catalogue' }),
+      );
+      const allCounts = await sellerPeriod(
+        request('/api/brand-reports/seller-period?' + periodQuery(past, true)),
+        routeContext(),
+      );
+      expect(await allCounts.json()).toMatchObject({ active: 3 });
+      const later = await overviewAt(past + day);
+      expect(later.cuts).toHaveLength(0);
+      expect(later.findings).toHaveLength(0);
+      expect(later.buybox.map((c) => c.wins)).toEqual([1, 1]);
+      expect(later.trend.at(-1)).toMatchObject({ sellers: 2, price: '21000' });
+      expect((await overviewAt(past - 2 * day)).cards).toHaveLength(0);
+
+      const combined = await queryListings({}, 3);
+      expect(combined.total).toBe(4);
+      expect(combined.rows).toHaveLength(3);
+      const page2 = await queryListings({ page: '2' }, 3);
+      expect(page2.rows).toHaveLength(1);
+      expect(new Set([...combined.rows, ...page2.rows].map((r) => r.id)).size).toBe(4);
+      const search = await queryListings({ q: '  FELİCİA TAVUKLU  ' });
+      expect(search.total).toBe(1);
+      expect(search.rows[0]).toMatchObject({
+        id: 'favourite:star',
+        unlinked: true,
+        stock: null,
+        referencePrice: '—',
+        lanes: [
+          {
+            trackedId: 'star',
+            detail: { buyboxSeller: 'PETNOSSA', buyboxPrice: '21000', brandProduct: null },
+          },
+        ],
+      });
+      const csv = exportRows(search.rows, defaults(), ';');
+      expect(csv).toContain('Eşleşmedi');
+      expect(csv).not.toContain('Eşleşti');
+      const sorted = await queryListings(
+        { filters: JSON.stringify({ seller: 'petnossa' }) },
+        1,
+        comparator({ id: 'name', direction: 'asc' }),
+      );
+      expect(sorted.total).toBe(2);
+      expect(sorted.rows[0]?.id).toBe('favourite:star');
+      await trackedProductsRepo.setTrackedProductFavourite(db, 'star', false, now);
+      expect((await queryListings({ q: 'test-star' })).total).toBe(0);
     } finally {
       await db.close();
       await globalThis.__buyboxAppDb?.close();

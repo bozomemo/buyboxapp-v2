@@ -43,10 +43,11 @@ async function getHandler(request: Request) {
     .filter((brand) => watchedBrandId === null || brand.id === watchedBrandId)
     .map((brand) => {
       const count = countsById.get(brand.id);
-      const productCount = count?.productCount ?? 0;
-      const unratedCount = count?.unratedCount ?? 0;
+      const productCount = count?.activeProductCount ?? 0;
+      const unratedCount = count?.activeUnratedCount ?? 0;
       return {
         watchedBrandId: brand.id,
+        marketplaceCode: brand.marketplaceCode,
         label: brand.label,
         productCount,
         unratedCount,

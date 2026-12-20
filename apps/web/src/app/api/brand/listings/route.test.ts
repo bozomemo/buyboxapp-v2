@@ -24,6 +24,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { routeContext, signIn, withCookie } from '@/lib/server/auth/test-auth';
 import { saveSellerProfitSettings } from '@/lib/server/seller-profit-settings';
 import { GET } from './route';
+import { queryListings } from '@/app/brand/listings/query-listings';
 
 let dir: string;
 let appDb: AppDatabase;
@@ -163,6 +164,29 @@ async function look(
 }
 
 describe('GET /api/brand/listings — who is on the list', () => {
+  it('moves a favourite into its stock row when linked and keeps it there after removing the star', async () => {
+    await addCard('starred');
+    await addCard('catalogue');
+    await trackedProductsRepo.setTrackedProductFavourite(appDb, 'starred', true, NOW);
+    await look('starred', [{ rank: 1, seller: 'PETNOSSA', price: 8900n }]);
+    const page = await queryListings({});
+    expect(page.total).toBe(1);
+    expect(page.rows[0]).toMatchObject({
+      unlinked: true,
+      stock: null,
+      referencePrice: '—',
+      lanes: [{ trackedId: 'starred', detail: { buyboxSeller: 'PETNOSSA', buyboxPrice: '8900' } }],
+    });
+    await linkTo('starred', 'Felicia', { referencePrice: 10000n });
+    for (const star of [true, false]) {
+      await trackedProductsRepo.setTrackedProductFavourite(appDb, 'starred', star, NOW);
+      const result = await queryListings({});
+      expect(result.total).toBe(1);
+      expect(result.rows[0]).toMatchObject({ unlinked: false, id: 'bp-starred' });
+      expect(result.rows[0]?.lanes.filter((l) => l.trackedId)).toHaveLength(1);
+    }
+  });
+
   it('lists linked cards and favourites, and nothing else', async () => {
     await addCard('linked');
     await addCard('starred');

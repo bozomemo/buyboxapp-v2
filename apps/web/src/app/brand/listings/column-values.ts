@@ -44,7 +44,8 @@ const status = {
 const money = (v: string | null | undefined) => (v == null ? '—' : formatMoney(BigInt(v)));
 export function cardValue(key: Field, l: ListingRow['lanes'][number], row: ListingRow) {
   const c = l.detail;
-  if (key === 'stockProduct') return row.name;
+  if (key === 'stockProduct') return row.unlinked ? '—' : row.name;
+  if (row.unlinked && (key === 'multiplier' || key === 'status')) return '—';
   if (!c) return '—';
   const p = c.profit;
   switch (key) {
@@ -118,7 +119,7 @@ export function values(row: ListingRow, id: string): string[] {
     case 'price':
       return row.lanes.map((l) => l.market + ' ' + l.price);
     case 'match':
-      return row.lanes.map((l) => l.market + ' ' + (l.trackedId ? 'Eşleşti' : 'Eşleşmedi'));
+      return row.lanes.map((l) => l.market + ' ' + (!row.unlinked && l.trackedId ? 'Eşleşti' : 'Eşleşmedi'));
     default:
       return Object.hasOwn(fields, id) ? row.lanes.map((l) => cardValue(id as Field, l, row)) : [];
   }

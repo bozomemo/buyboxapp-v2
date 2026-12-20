@@ -7,6 +7,8 @@
  */
 import {
   BrandCatalogueError,
+  HepsiburadaBrandCatalogueSource,
+  TrendyolBrandCatalogueSource,
   type BrandCataloguePage,
   type BrandCatalogueProduct,
   type BrandCatalogueQuery,
@@ -89,7 +91,31 @@ function fakeSource(options: {
   };
 }
 
+function hbPage(brand: string, skus: string[], currentPage = 1, lastPage?: number, total = skus.length) {
+  const products = skus.map((sku) => ({ brand, variantList: [{ sku, name: 'Mama', url: '/p-' + sku }] }));
+  const state = { data: { products, currentPage, lastPage, totalProductCount: total } };
+  const inner = JSON.stringify(JSON.stringify(state)).slice(1, -1);
+  return new Response(`<script>window.MORIA.PRODUCTLIST = { 'STATE': "${inner}" };</script>`);
+}
+
 describe('sweepSelector', () => {
+  it('stops at the advertised last page even if the last response omits the page count', async () => {
+    const urls: string[] = [];
+    const source = new HepsiburadaBrandCatalogueSource({
+      userAgent: 'test', burst: 4,
+      fetchFn: async (url) => {
+        urls.push(String(url));
+        if (urls.length === 1) return hbPage('Orijen', ['A'], 1, 2, 2);
+        if (urls.length === 2) return hbPage('Orijen', ['B'], 2, undefined, 2);
+        throw new Error('unexpected extra page');
+      },
+    });
+    const sweep = await sweepSelector(source, { brandRef: null, searchTerm: 'orijen' }, 2);
+    expect(sweep.products.map((p) => p.productRef)).toEqual(['A', 'B']);
+    expect(sweep.truncated).toBe(false);
+    expect(urls).toHaveLength(2);
+  });
+
   it('pages until a page comes back empty', async () => {
     const source = fakeSource({ byBrandRef: [[product('1'), product('2')], [product('3')]] });
     const result = await sweepSelector(source, { brandRef: '104703', searchTerm: null }, 400);
@@ -283,7 +309,7 @@ describe('the job', () => {
       clock,
       adapters: buildAdapterRegistry([]),
       brandCatalogueSources:
-        source === undefined ? undefined : buildBrandCatalogueSourceRegistry([['trendyol', source]]),
+        source === undefined ? undefined : buildBrandCatalogueSourceRegistry([[source.code, source]]),
       correlationId: 'test-run',
       payload: JSON.stringify(payload),
       reportProgress: (p) => progress.push(p),
@@ -311,6 +337,123 @@ describe('the job', () => {
     });
   });
   afterEach(() => db.cleanup());
+
+  it.each([['Acana', '105401', 14651], ['Orijen', '106165', 14702]] as const)(
+    'keeps the %s storefront selector and excludes unrelated cards when webBrands repeats the internal id',
+    async (label, brandRef, brandId) => {
+      const id = await seedBrand({ label, brandRef, searchTerm: null });
+      const cards = [label.toLocaleUpperCase('tr'), label, label + ' Plus'].map((brand, i) => ({
+        id: i + 1, brand, brandId, webBrands: [{ id: brandId, name: brand }], name: 'Mama',
+      }));
+      const html = `<script>window["__single-search-result__PROPS"] = ${JSON.stringify({ data: { products: cards } })};</script>`;
+      const source = new TrendyolBrandCatalogueSource({
+        userAgent: 'test',
+        fetchFn: async (url) => {
+          expect(new URL(url).searchParams.get('wb')).toBe(brandRef);
+          return { ok: true, status: 200, url, text: async () => html };
+        },
+      });
+      const result = await sweepBrandCatalogue(ctxFor(source, { marketplaceCode: 'trendyol', maxPagesPerSelector: 1 }));
+      expect(result).toMatchObject({ itemsOk: 1, itemsFailed: 0 });
+      const rows = await trackedProductsRepo.listTrackedProducts(db.appDb);
+      expect(rows.map((r) => r.productRef).sort()).toEqual(['1', '2']);
+      expect(rows.every((r) => r.viaBrandRef && r.brandRef === null)).toBe(true);
+      expect(await watchedBrandsRepo.getWatchedBrand(db.appDb, id)).toMatchObject({ brandRef, lastSweepProductCount: 2 });
+    },
+  );
+
+  it.each([
+    [product('A', { brandName: 'Orijen Plus', brandRef: null })],
+    [product('A', { brandName: 'Orijen', brandRef: '104189' })],
+    [product('A', { brandName: null, brandRef: null })],
+    [product('A', { brandName: 'Orijen', brandRef: null }), product('B', { brandName: 'Acana', brandRef: null })],
+  ])('refuses an unverified brand page without writing any cards (%#)', async (...cards) => {
+    await seedBrand({ label: 'Orijen', brandRef: '106165', searchTerm: null });
+    const source = fakeSource({ byBrandRef: [cards] });
+    const result = await sweepBrandCatalogue(ctxFor(source, { marketplaceCode: 'trendyol' }));
+    expect(result.itemsFailed).toBe(1);
+    expect(await trackedProductsRepo.listTrackedProducts(db.appDb)).toHaveLength(0);
+  });
+
+  it('requests newest first for every page of both Hepsiburada passes and stores each SKU once', async () => {
+    const marketplaceCode = 'hepsiburada';
+    await seedMarketplace(db.appDb, marketplaceCode);
+    const id = await seedBrand({ marketplaceCode, label: 'Orijen', brandRef: 'orijen', searchTerm: 'orijen' });
+    const urls: string[] = [];
+    const source = new HepsiburadaBrandCatalogueSource({
+      userAgent: 'test',
+      burst: 6,
+      fetchFn: async (input) => {
+        const url = new URL(String(input));
+        urls.push(url.pathname + url.search);
+        const page = Number(url.searchParams.get('sayfa') ?? 1);
+        const skus = url.pathname === '/orijen' ? ['A', 'B'] : ['B', 'C'];
+        return hbPage('Orijen', [skus[page - 1]!], page, 2, 2);
+      },
+    });
+    const result = await sweepBrandCatalogue(ctxFor(source, { marketplaceCode, watchedBrandId: id }));
+    expect(result).toMatchObject({ itemsOk: 1, itemsFailed: 0 });
+    expect(urls).toEqual([
+      '/orijen?siralama=enyeni',
+      '/orijen?sayfa=2&siralama=enyeni',
+      '/ara?q=orijen&siralama=enyeni',
+      '/ara?q=orijen&sayfa=2&siralama=enyeni',
+    ]);
+    const rows = await trackedProductsRepo.listTrackedProducts(db.appDb);
+    expect(rows.map((row) => row.productRef).sort()).toEqual(['A', 'B', 'C']);
+    expect(rows.find((row) => row.productRef === 'B')).toMatchObject({ viaBrandRef: true, viaSearchTerm: true });
+    expect((await watchedBrandsRepo.getWatchedBrand(db.appDb, id))?.lastSweepProductCount).toBe(3);
+  });
+
+  it('keeps both Hepsiburada selectors independent and avoids false disagreements after a missing brand page', async () => {
+    const marketplaceCode = 'hepsiburada';
+    await seedMarketplace(db.appDb, marketplaceCode);
+    await seedBrand({ marketplaceCode, label: 'Acana', brandRef: 'acana', searchTerm: 'acana' });
+    const urls: string[] = [];
+    const source = new HepsiburadaBrandCatalogueSource({
+      userAgent: 'test', burst: 6, cacheTtlMs: 0,
+      fetchFn: async (url) => {
+        const { pathname, search } = new URL(String(url));
+        urls.push(pathname + search);
+        if (urls.length === 1) return hbPage('Acana', ['A'], 1, 1);
+        if (pathname === '/acana') return new Response('', { status: 404 });
+        return hbPage('Acana', ['A', 'B', ...(urls.length > 2 ? ['C'] : [])], 1, 1);
+      },
+    });
+    for (let run = 0; run < 2; run++) {
+      expect(await sweepBrandCatalogue(ctxFor(source, { marketplaceCode }))).toMatchObject({ itemsOk: 1, itemsFailed: 0 });
+    }
+    const expected = ['/acana?siralama=enyeni', '/ara?q=acana&siralama=enyeni'];
+    expect(urls).toEqual([...expected, ...expected]);
+    const rows = await trackedProductsRepo.listTrackedProducts(db.appDb);
+    expect(rows).toHaveLength(3);
+    expect(rows).toEqual(expect.arrayContaining([
+      expect.objectContaining({ productRef: 'A', viaBrandRef: true, viaSearchTerm: true }),
+      expect.objectContaining({ productRef: 'B', viaBrandRef: false, viaSearchTerm: true }),
+      expect.objectContaining({ productRef: 'C', viaBrandRef: false, viaSearchTerm: false }),
+    ]));
+    expect((await eventsRepo.listRecentEvents(db.appDb, 10)).some((e) => e.code === 'BrandSweepIncomplete')).toBe(true);
+  });
+
+  it.each([1, 2])('handles Orijen search 404 on page %i without losing verified pages', async (missingPage) => {
+    const marketplaceCode = 'hepsiburada';
+    await seedMarketplace(db.appDb, marketplaceCode);
+    const id = await seedBrand({ marketplaceCode, label: 'Orijen', brandRef: null, searchTerm: 'orijen' });
+    const source = new HepsiburadaBrandCatalogueSource({
+      userAgent: 'test',
+      fetchFn: async (url) => {
+        const page = Number(new URL(String(url)).searchParams.get('sayfa') ?? 1);
+        return page === missingPage ? new Response('', { status: 404 }) : hbPage('Orijen', ['SKU'], 1, 3, 3);
+      },
+    });
+    const result = await sweepBrandCatalogue(ctxFor(source, { marketplaceCode }));
+    const firstFailed = missingPage === 1;
+    expect(result.itemsFailed).toBe(firstFailed ? 1 : 0);
+    expect(await trackedProductsRepo.listTrackedProducts(db.appDb)).toHaveLength(firstFailed ? 0 : 1);
+    expect((await watchedBrandsRepo.getWatchedBrand(db.appDb, id))?.lastSweepProductCount).toBe(firstFailed ? null : 1);
+    const events = await eventsRepo.listRecentEvents(db.appDb, 10);
+    expect(events.map((e) => e.code)).toContain(firstFailed ? 'BrandSweepFailed' : 'BrandSweepIncomplete');
+  });
 
   it('writes the union of both selectors as tracked products', async () => {
     await seedBrand();

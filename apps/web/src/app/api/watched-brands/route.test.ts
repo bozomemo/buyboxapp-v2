@@ -16,6 +16,8 @@ import { routeContext, signIn, withCookie } from '@/lib/server/auth/test-auth';
 import { POST } from './route';
 import { DELETE, PATCH } from './[id]/route';
 import { GET } from './route';
+import { GET as suggestions, POST as preview } from '../tracked-products/prune-suggestion/route';
+import { PATCH as updateProducts } from '../tracked-products/route';
 
 /**
  * Adding and editing a watched brand, on the three mistakes a 2026-09-25 run found: a Hepsiburada
@@ -102,6 +104,41 @@ describe('PATCH /api/watched-brands/[id]', () => {
     expect(res.status).toBe(400);
     expect(((await res.json()) as { error: string }).error).toContain('arama terimi');
   });
+});
+
+it('only offers active unrated cards, then removes the suggestion without losing the cards', async () => {
+  const create = async (marketplaceCode: string) =>
+    (await add({ marketplaceCode, label: 'Orijen', searchTerm: 'orijen' })).body.id!;
+  const ty = await create('trendyol');
+  const hb = await create('hepsiburada');
+  for (const [id, ratingCount, isActive] of [
+    ['pending', 0, true], ['paused', 0, false], ['unknown', null, true], ['rated', 2, true], ['hb', 0, true],
+  ] as const) {
+    await trackedProductsRepo.addTrackedProduct(appDb, {
+      id, ratingCount, isActive, label: id, productRef: id, productUrl: '/x', addedAt: 0,
+      watchedBrandId: id === 'hb' ? hb : ty, marketplaceCode: id === 'hb' ? 'hepsiburada' : 'trendyol',
+    });
+  }
+  const get = async () => (await suggestions(authedRequest('http://x'), routeContext())).json();
+  const post = async () => (await preview(authedRequest('http://x', {
+    method: 'POST', body: JSON.stringify({ watchedBrandId: ty }),
+  }), routeContext())).json();
+  expect(await post()).toMatchObject({ total: 1, ids: ['pending'] });
+  expect(await get()).toMatchObject({ suggestions: expect.arrayContaining([
+    expect.objectContaining({ watchedBrandId: ty, marketplaceCode: 'trendyol', productCount: 3, unratedCount: 1, share: 1 / 3 }),
+  ]) });
+  const patch = await updateProducts(authedRequest('http://x', {
+    method: 'PATCH', body: JSON.stringify({ ids: ['pending'], isActive: false }),
+  }), routeContext());
+  expect(patch.status).toBe(200);
+  expect(await post()).toMatchObject({ total: 0, ids: [] });
+  expect(await get()).toMatchObject({ suggestions: [{ watchedBrandId: hb, marketplaceCode: 'hepsiburada', unratedCount: 1 }] });
+  const registry = await GET(authedRequest('http://x'), routeContext());
+  expect(await registry.json()).toMatchObject({ groups: [{ brands: expect.arrayContaining([
+    expect.objectContaining({ id: ty, productCount: 4, unratedCount: 2, activeUnratedCount: 0 }),
+  ]) }] });
+  expect((await trackedProductsRepo.listTrackedProducts(appDb, { activeOnly: true })).map((p) => p.id).sort())
+    .toEqual(['hb', 'rated', 'unknown']);
 });
 
 // Review 2026-11-25 Y12.

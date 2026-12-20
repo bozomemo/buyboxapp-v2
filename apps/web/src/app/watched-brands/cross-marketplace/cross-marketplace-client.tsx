@@ -6,6 +6,7 @@ import { Search } from '@/components/icon';
 import { Button, EmptyState, ErrorState, LoadingState, PageHeader, Section, TextInput } from '@/components/ui';
 import { downloadCsv } from '@/lib/csv';
 import { formatNumber, formatPercent } from '@/lib/format';
+import { foldSearch } from '@/lib/search';
 import { labelOf, MARKETPLACE_LABELS } from '@/lib/labels';
 
 /**
@@ -97,13 +98,13 @@ export function CrossMarketplaceClient() {
   }, [load]);
 
   const matches = useMemo(() => {
-    const needle = filter.trim().toLocaleLowerCase('tr');
+    const needle = foldSearch(filter);
     if (needle === '' || !data) return data?.matches ?? [];
     return data.matches.filter(
       (m) =>
-        m.barcode.includes(needle) ||
-        m.leftLabel.toLocaleLowerCase('tr').includes(needle) ||
-        m.rightLabel.toLocaleLowerCase('tr').includes(needle),
+        foldSearch(m.barcode).includes(needle) ||
+        foldSearch(m.leftLabel).includes(needle) ||
+        foldSearch(m.rightLabel).includes(needle),
     );
   }, [data, filter]);
 

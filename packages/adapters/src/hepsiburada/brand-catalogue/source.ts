@@ -17,7 +17,7 @@
  *
  * ## Two things this page does that a paging loop must not trust
  *
- * **Past the last page it does not 404 — it serves page 1 again.** Page 17 of Whiskas' 16
+ * **Past the last page it may return 404 or serve page 1 again.** Page 17 of Whiskas' 16
  * returned 200, `currentPage: 1`, and the same 36 SKUs as page 1 (measured 2026-08-28). Trendyol
  * 404s there, so the sweep job stops when a page comes back empty; under that same rule this
  * page would re-ingest page 1 for ever. So the loop-back is detected here, at the boundary
@@ -121,14 +121,8 @@ export class HepsiburadaBrandCatalogueSource implements IBrandCatalogueSource {
   }
 
   /**
-   * Hepsiburada's catalogue is addressed by **search term only**.
-   *
-   * Trendyol carries a numeric brand id whose results differ from the search term's, and that
-   * difference is a finding the audit exists to surface. Hepsiburada has no equivalent: its
-   * brand is a slug (`brandId: "whiskas"` on the product page), `?markalar=whiskas` alone
-   * redirects to the home page, and `?q=whiskas&markalar=whiskas` returns a result identical to
-   * `?q=whiskas` (all measured 2026-08-28). So a `brandRef` cannot be honoured here, and a query
-   * that carries only one is refused rather than quietly swept as something else.
+   * A public brand page (e.g. /acana) and a keyword search are independent selectors.
+   * A slug is one path segment. Never resolve a user supplied URL or path.
    *
    * ⚠️ A search also auto-applies a **category** facet (Whiskas → Pet Shop > Kedi). Products
    * carrying a brand's name in an unrelated category — the 8 Whiskas rows found under *Halı* on
@@ -143,22 +137,15 @@ export class HepsiburadaBrandCatalogueSource implements IBrandCatalogueSource {
       );
     }
     const searchTerm = query.searchTerm?.trim() ?? '';
-    const ref = query.brandRef?.trim().toLowerCase();
-    if (!searchTerm && ref && /^[a-z0-9][a-z0-9-]{0,79}$/.test(ref) &&
-        process.env.BRAND_HB_PUBLIC_SLUGS?.split(',').includes(ref)) {
-      const url = new URL('/'+ref, this.baseUrl);
-      if (pageIndex > 1) url.searchParams.set('sayfa', String(pageIndex));
-      return url.href;
+    const ref = query.brandRef?.trim().toLowerCase() ?? '';
+    if (!searchTerm && (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(ref) || !/[a-z]/.test(ref))) {
+      throw new BrandCatalogueError('Invalid Hepsiburada brand slug', 'fetchFailed');
     }
-    if (searchTerm === '') {
-      throw new BrandCatalogueError(
-        'Hepsiburada addresses its catalogue by search term only; a brand ref alone cannot be swept (api-references §2.13)',
-        'fetchFailed',
-      );
-    }
-    const url = new URL('/ara', this.baseUrl);
-    url.searchParams.set('q', searchTerm);
+    const url = new URL(searchTerm ? '/ara' : `/${ref}`, this.baseUrl);
+    if (searchTerm) url.searchParams.set('q', searchTerm);
     if (pageIndex > 1) url.searchParams.set('sayfa', String(pageIndex));
+    // Pin both passes on every page. Recommended ranking can repeat SKUs across pages (§2.13).
+    url.searchParams.set('siralama', 'enyeni');
     return url.toString();
   }
 
@@ -223,9 +210,8 @@ export class HepsiburadaBrandCatalogueSource implements IBrandCatalogueSource {
         signal: AbortSignal.timeout(this.requestTimeoutMs),
       });
       if (!response.ok) {
-        // The measured page ceiling: a 403 past page 1 is where the reachable catalogue ends.
-        // On page 1 it is a genuine block and must be reported as one.
-        if (response.status === 403 && pageIndex > 1) {
+        // A deep page can hit a ceiling (403) or disappear (404). On page 1 both are errors.
+        if (pageIndex > 1 && (response.status === 403 || response.status === 404)) {
           return this.emptyPage(query, pageIndex, url, null);
         }
         throw new BrandCatalogueError(
@@ -276,6 +262,7 @@ export class HepsiburadaBrandCatalogueSource implements IBrandCatalogueSource {
       query,
       pageIndex,
       totalProducts: normalized.totalProducts,
+      lastPage: normalized.lastPage,
       products: normalized.products,
       fetchedUrl,
       observedAt: new Date(this.nowMs()),

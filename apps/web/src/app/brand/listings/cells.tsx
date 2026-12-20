@@ -12,12 +12,15 @@ export function Cell({ id, row, lane }: { id: Id; row: ListingRow; lane: Lane })
   switch (id) {
     case 'name':
     case 'stockProduct':
+      if (row.unlinked && id === 'stockProduct') return <>—</>;
       return (
         <div className={css.product}>
-          <Link prefetch={false} href={stockUrl}>
+          <Link prefetch={false} href={row.unlinked ? url : stockUrl}>
             {row.name}
           </Link>
-          <small>{row.barcode || 'Barkod yok'}</small>
+          <small>
+            {row.unlinked ? '★ Favori · ' + (row.barcode || lane.ref) : row.barcode || 'Barkod yok'}
+          </small>
         </div>
       );
     case 'image':
@@ -57,6 +60,9 @@ export function Cell({ id, row, lane }: { id: Id; row: ListingRow; lane: Lane })
           </span>
           <div>
             <strong>{text}</strong>
+            {row.unlinked && lane.detail?.buyboxSeller && (
+              <small title={lane.detail.buyboxSeller}>{lane.detail.buyboxSeller}</small>
+            )}
             {lane.trackedId && row.stock != null && ['Hepsiburada', 'Trendyol'].includes(lane.market) && (
               <small title="Hepsiburada’da görünen toplam ürün stoku">
                 Stok {row.stock}
@@ -74,8 +80,8 @@ export function Cell({ id, row, lane }: { id: Id; row: ListingRow; lane: Lane })
       );
     case 'match':
       return (
-        <span className={css.badge} data-linked={!!lane.trackedId}>
-          {lane.trackedId && <Icon icon={Check} />}
+        <span className={css.badge} data-linked={!row.unlinked && !!lane.trackedId}>
+          {!row.unlinked && lane.trackedId && <Icon icon={Check} />}
           {text}
         </span>
       );

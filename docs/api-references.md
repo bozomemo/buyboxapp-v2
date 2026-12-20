@@ -551,9 +551,11 @@ competitor repricing mid-sweep would move a product between pages of a price-sor
 2026-09-26 after a production install stored thousands of unrelated products under Orijen:
 `wb=106105` (a one-digit typo of Orijen's `106165`) answered 200 with an 8,107-product Under
 Armour catalogue, every card carrying `webBrands[0].id` 104189. There is no 404 and no empty
-page to catch it. `SweepBrandCatalogue` therefore checks the first `wb=` page's cards against
-the requested id and refuses the brand — writing nothing, recording `BrandRefMismatch` with the
-id the search term's first page suggests — when fewer than half of them carry it.
+page to catch it. `SweepBrandCatalogue` refuses a page when fewer than half of the cards with
+usable storefront IDs carry the requested ID. It records `BrandRefMismatch` and writes nothing.
+If no card supplies a usable storefront ID, a strict majority of all cards must have the exact
+watched brand name after Turkish case and accent folding. Only matching cards enter the brand
+pass. A search term can independently find other listings.
 
 ⚠️ **`q=` is fuzzy: a term with no exact brand behind it answers with anything close.**
 Observed 2026-11-25 on a local install: `q=testmarka` answered 4,911 saws, drills and knives,
@@ -604,7 +606,7 @@ marker is not a valid JS identifier, so the assignment is always `window["…"]=
 | `$.data.total` | Products the marketplace claims for the query |
 | `$.data.products[]` | The page's product cards, 24 per page |
 | `…[].contentId` | Product identity — the same value `ProductPageRef.contentId` carries |
-| `…[].webBrands[0].id` | **Storefront** brand id — the one `wb=` addresses |
+| `…[].webBrands[0].id` | Storefront ID when different from `brandId`. An internal ID repeated here is ambiguous. |
 | `…[].brandId` | Trendyol's *internal* brand id — a different number for the same brand |
 | `…[].category.{id,name}` | Category the product is listed under |
 | `…[].ratingScore.{totalCount,averageRating}` | Rating count and average |
@@ -616,8 +618,9 @@ Five things this shape gets wrong if assumed rather than read:
 1. **A card is not an offer.** It names one seller — whoever held the buybox when the page
    rendered — and carries no seller list at all. The full seller set costs one §1.6 fetch per
    product. The normalised field is called `buyboxSellerRef` so this cannot be mistaken.
-2. **`brandId` and `webBrands[].id` are different numbers for the same brand.** Whiskas is
-   14722 and 104703 respectively; only the second is what `wb=` addresses.
+2. **Keep the internal brand ID separate from the storefront filter.** Whiskas has 14722 and
+   104703 respectively. In December 2026 Orijen returned 14702 in both fields for `wb=106165`.
+   Treat a missing or repeated ID as unknown. Never suggest it as a replacement for `wb`.
 3. **Every numeric field has a locale-formatted `*Text` twin** (`current` 908 /
    `currentText` "908"). Only the number is data, exactly as §1.6's `price.text` rule.
 4. **`total` disagrees slightly with the cards actually served.** Progress display only; never
@@ -1404,8 +1407,15 @@ Hepsiburada's answer to Trendyol §1.7. Server-rendered HTML with the card paylo
 ### Request
 
 ```
-GET https://www.hepsiburada.com/ara?q={searchTerm}[&sayfa={n}]
+GET https://www.hepsiburada.com/ara?q={searchTerm}[&sayfa={n}]&siralama=enyeni
+GET https://www.hepsiburada.com/{brandSlug}?[sayfa={n}&]siralama=enyeni
 ```
+
+Both passes request **Yeni eklenenler** (`siralama=enyeni`) on every page, including page 1.
+Build the query for each page because pagination links can omit the sort. In the 2026-12-20
+Orijen comparison, recommended ranking returned 962 distinct SKUs on the brand page and
+797 in search. Newest first returned 1,000 distinct SKUs per pass. Listings can still change
+between requests, so merge by SKU and retain the existing completeness check.
 
 36 products per page. Measured 2026-08-28: Whiskas 564 products over 16 pages, Royal Canin 2,360
 claimed over a claimed 50.
@@ -1435,10 +1445,11 @@ only in the MORIA blob. Reading the obvious container reports every brand as hav
 | `products[].mainCategory.{id,name}` | the marketplace's own category | `categoryRef` / `categoryName` |
 | `data.totalProductCount`, `currentPage`, `lastPage` | the marketplace's paging claims | see the two traps below |
 
-⚠️ **Past the last page it does not 404 — it serves page 1 again.** Page 17 of Whiskas' 16
-returned 200 with `currentPage: 1` and the same 36 SKUs as page 1. Trendyol 404s there, and the
-sweep job stops on an empty page; under that rule this page re-ingests page 1 for ever. The source
-compares `currentPage` against the page requested and ends the catalogue on a mismatch.
+**End of the catalogue.** Stop after processing the advertised `lastPage`. Whiskas page 17
+returned page 1 again, so a mismatched `currentPage` also stops the loop. Orijen returned 404
+on later pages in December 2026. A 404 after page 1 ends the pass and retains the earlier cards.
+Page 1 failures still raise an error. The sweep checks distinct SKUs against the reported total
+and records a shortfall as `BrandSweepIncomplete`.
 
 ⚠️ **Not all of a catalogue is reachable.** Page 50 of Royal Canin returned **403** while pages 1
 and 20 returned 200 — before and again after a four-minute pause, so it is a ceiling and not a
@@ -1446,11 +1457,13 @@ temporary block. `lastPage: 50` is itself below the 66 pages `totalProductCount:
 403 past page 1 is treated as the end of the reachable catalogue; on page 1 it still throws. The
 exact boundary is **unmeasured** (20 ✓, 50 ✗).
 
-⚠️ **There is no brand-id addressing.** Hepsiburada's brand is a slug (`brandId: "whiskas"` on the
-product page). `?markalar=whiskas` alone redirects to the home page, and `?q=whiskas&markalar=whiskas`
-returns a byte-identical result to `?q=whiskas`. So `BrandCatalogueQuery.brandRef` cannot be
-honoured here and a brand-ref-only query is refused. Trendyol's brand-id-vs-search-term difference
-— the signal that found 8 Whiskas rows under *Halı* — has **no equivalent on this marketplace**.
+**Public brand pages.** A configured `brandRef` is a single URL slug. On 2026-12-20 `/acana`
+returned 36 Acana cards on the first page. Run this pass separately from keyword search.
+The old `?markalar=whiskas` parameter alone redirected to the homepage. Validate the brand
+name as in §1.7. If the public brand page cannot be verified, log `BrandSweepIncomplete` and
+continue with the configured search term. A missing or incomplete brand pass cannot establish
+a new search-only disagreement. If neither selector yields a verified card after a brand
+page failure, the run records a failure for that brand and preserves the previous count.
 
 ### Still unconfirmed — do not build on these without checking
 

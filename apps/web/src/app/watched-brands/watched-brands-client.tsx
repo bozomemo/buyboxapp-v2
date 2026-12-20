@@ -45,6 +45,7 @@ interface WatchedBrand {
   lastSweepProductCount: number | null;
   productCount: number;
   unratedCount: number;
+  activeUnratedCount: number;
   /**
    * `false` ise rakip marka: aynı süpürme ve derin tarama çalışır, ama denetim bulgusu
    * üretilmez — "yetkili satıcı" bizim markamız hakkında bir ifadedir.
@@ -61,12 +62,17 @@ interface WatchedBrand {
 
 interface PruneSuggestion {
   watchedBrandId: string;
+  marketplaceCode: string;
   label: string;
   productCount: number;
   unratedCount: number;
   share: number;
   currentScanMinutes: number;
   prunedScanMinutes: number;
+}
+
+function suggestionName(suggestion: PruneSuggestion) {
+  return `${suggestion.label} · ${labelOf(MARKETPLACE_LABELS, suggestion.marketplaceCode)}`;
 }
 
 interface WatchedBrandGroup {
@@ -133,7 +139,7 @@ export function WatchedBrandsClient() {
   const [searchTerm, setSearchTerm] = useState('');
   // Review 2026-11-25 O16: the add form had no way to say "a rival's brand", and said nothing on success.
   const [brandKind, setBrandKind] = useState<'own' | 'rival'>('own');
-  const [added, setAdded] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
 
   const columns = useColumnPrefs<ColumnId>('watchedBrands.columns', COLUMN_DEFS);
 
@@ -203,7 +209,7 @@ export function WatchedBrandsClient() {
       isOwnBrand: brandKind === 'own',
     });
     if (ok) {
-      setAdded(
+      setSuccess(
         `${brandLabel.trim()} eklendi. Ürünlerini bulmak için satırındaki Şimdi tara'ya basın; günlük katalog taraması da kendiliğinden bulur.`,
       );
       setBrandKind('own');
@@ -262,6 +268,8 @@ export function WatchedBrandsClient() {
   async function pruneUnrated(suggestion: PruneSuggestion) {
     setBusy(true);
     setError(null);
+    setSuccess(null);
+    const name = suggestionName(suggestion);
     try {
       const res = await fetch('/api/tracked-products/prune-suggestion', {
         method: 'POST',
@@ -273,18 +281,23 @@ export function WatchedBrandsClient() {
         setError(data.error ?? 'Öneri hesaplanamadı.');
         return;
       }
-      const { ids, total } = data as { ids: string[]; total: number };
-      if (ids.length === 0) return;
-
-      const more =
-        total > ids.length
-          ? `\n\nBu adımda ${ids.length} tanesi işlenecek; kalanı için tekrar çalıştırın.`
-          : '';
+      const { ids, total } = data;
+      if (!Array.isArray(ids) || typeof total !== 'number') {
+        setError('Duraklatılacak ürünler okunamadı. Tekrar deneyin.');
+        return;
+      }
+      if (ids.length === 0) {
+        setSuccess(`${name} · Duraklatılacak ürün kalmadı.`);
+        load();
+        return;
+      }
+      const remaining = total - ids.length;
+      const more = remaining > 0 ? ` Kalan ${formatNumber(remaining)} ürün için tekrar çalıştırabilirsiniz.` : '';
       if (
         !(await ask({
           title: 'Ürünler duraklatılsın mı?',
           confirmLabel: 'Duraklat',
-          message: `${suggestion.label}: hiç değerlendirmesi olmayan ${formatNumber(total)} ürün duraklatılacak.\n\nSilinmez — listede kalır ve istediğinizde geri alabilirsiniz. Derin tarama ${suggestion.currentScanMinutes} dk yerine ${suggestion.prunedScanMinutes} dk sürer.${more}`,
+          message: `${name}\n\nDeğerlendirmesi olmayan ${formatNumber(ids.length)} ürün duraklatılacak.${more}\n\nÜrünler listede kalır. Taramayı Takip Edilen Ürünler ekranından sürdürebilirsiniz.`,
         }))
       ) {
         return;
@@ -300,6 +313,10 @@ export function WatchedBrandsClient() {
         setError(patchData.error ?? 'Duraklatma başarısız.');
         return;
       }
+      setSuccess(`${name} · ${formatNumber(ids.length)} ürün duraklatıldı.${more}`);
+      load();
+    } catch {
+      setError('Duraklatma sonucu alınamadı. Ürünlerin durumunu kontrol edip tekrar deneyin.');
       load();
     } finally {
       setBusy(false);
@@ -427,9 +444,14 @@ export function WatchedBrandsClient() {
               <Link
                 href={`/tracked-products?watchedBrandId=${encodeURIComponent(brand.id)}&unratedOnly=true&includeNoSeller=true`}
                 className="ml-1 text-xs text-(--color-muted) hover:text-(--color-accent) hover:underline"
-                title="Hiç değerlendirmesi olmayan ürünler. Bunları çıkarmak derin taramayı belirgin şekilde hızlandırır."
+                title="Duraklatılanlar dahil, değerlendirmesi olmayan tüm ürünleri göster"
               >
                 ({formatNumber(brand.unratedCount)} değerlendirmesiz)
+                {brand.activeUnratedCount < brand.unratedCount && (
+                  <span className="block text-xs">
+                    {formatNumber(brand.unratedCount - brand.activeUnratedCount)} tanesi duraklatıldı
+                  </span>
+                )}
               </Link>
             )}
           </>
@@ -613,11 +635,16 @@ export function WatchedBrandsClient() {
                     className="w-36"
                   />
                 </Field>
-                <Field label="Marka kodu (isteğe bağlı)" help="Pazaryerinin markaya verdiği numara. Bilmiyorsanız boş bırakın. İlk taramadan sonra öneri görebilirsiniz.">
+                <Field
+                  label="Marka kodu (isteğe bağlı)"
+                  help={brandMarketplace === 'hepsiburada'
+                    ? 'Marka sayfasının adresindeki kısa adı girin. Örneğin hepsiburada.com/acana için acana yazın. Arama terimi de gereklidir.'
+                    : 'Trendyol adresindeki wb numarasıdır. Bilmiyorsanız boş bırakın. İlk taramadan sonra öneri görebilirsiniz.'}
+                >
                   <TextInput
                     value={brandRef}
                     onChange={(e) => setBrandRef(e.target.value)}
-                    placeholder="104703"
+                    placeholder={brandMarketplace === 'hepsiburada' ? 'acana' : '104703'}
                     className="w-32"
                   />
                 </Field>
@@ -636,7 +663,7 @@ export function WatchedBrandsClient() {
       </PermissionFieldset>
 
       {error && <StatusBanner ok={false} message={error} />}
-      {added && !error && <StatusBanner ok message={added} />}
+      {success && !error && <StatusBanner ok message={success} />}
 
       {pruneSuggestions.length > 0 && (
         <Section id="watched-brands-prune" title="Değerlendirme almayan ürünler" help="Henüz yorum veya puan almamış ürünler satışta olabilir. Bu ürünleri duraklatmak tarama süresini kısaltabilir.">
@@ -644,18 +671,30 @@ export function WatchedBrandsClient() {
             <ul className="space-y-1 text-sm">
               {pruneSuggestions.map((suggestion) => (
                 <li key={suggestion.watchedBrandId} className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium">{suggestion.label}:</span>
+                  <span id={`prune-brand-${suggestion.watchedBrandId}`} className="inline-flex items-center gap-2">
+                    <span className="font-medium">{suggestion.label}</span>{' '}
+                    <Chip tone="neutral">{labelOf(MARKETPLACE_LABELS, suggestion.marketplaceCode)}</Chip>
+                  </span>
                   <span>
-                    {formatNumber(suggestion.productCount)} üründen{' '}
+                    {formatNumber(suggestion.productCount)} aktif üründen{' '}
                     <strong>{formatNumber(suggestion.unratedCount)}</strong> tanesinin (%
                     {Math.round(suggestion.share * 100)}) hiç değerlendirmesi yok
                   </span>
                   <span className="text-xs text-(--color-muted)">
                     · Tahmini tarama süresi {suggestion.currentScanMinutes} dk → {suggestion.prunedScanMinutes} dk
                   </span>
-                  <Button variant="secondary" size="sm" type="button" disabled={busy} onClick={() => void pruneUnrated(suggestion)}>
-                    Değerlendirmesi olmayanları duraklat
-                  </Button>
+                  <PermissionFieldset permission="catalogue.manage">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      type="button"
+                      aria-describedby={`prune-brand-${suggestion.watchedBrandId}`}
+                      disabled={busy}
+                      onClick={() => void pruneUnrated(suggestion)}
+                    >
+                      Değerlendirmesi olmayanları duraklat
+                    </Button>
+                  </PermissionFieldset>
                 </li>
               ))}
             </ul>

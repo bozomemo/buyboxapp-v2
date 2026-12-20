@@ -16,12 +16,14 @@ Rakip verisi yalnızca raporlama içindir. Bkz. [Rakip Verisi](/rehber/concepts-
 
 Markalar **gruplar** altında tutulur. Bir grup birden çok marka içerebilir; örneğin bir üretici şirketin sahip olduğu birkaç marka aynı grupta durur. Her grup ekranda ayrı bir tablo olarak görünür. Grup başlığının yanındaki **Grubu sil**, grubu ve altındaki markaları onay sonrası siler.
 
-Bir marka iki yolla aranır:
+Bir markayı arama terimiyle veya marka koduyla bulabilirsiniz.
 
-- **Arama terimi**: pazaryerinde bu kelimeyle arama yapılır.
-- **Marka id**: pazaryerinin markaya verdiği numara.
+- **Trendyol** için arama terimini, adresteki `wb` numarasını veya ikisini birlikte girin. Örneğin `wb=105401` için marka kodu `105401` olur. Ürün kartları farklı bir iç numara gösterdiğinde sistem marka adını da kontrol eder.
+- **Hepsiburada** için arama terimini girin. İsterseniz marka sayfasının kısa adını da marka koduna yazın. Örneğin `hepsiburada.com/acana` için `acana` yazın. Marka sayfası doğrulanamazsa sistem aramayla devam eder ve [Olaylar](/rehber/events) ekranına uyarı ekler.
 
-İkisi de verilirse ikisi de taranır. Arama terimiyle çıkıp marka id'siyle çıkmayan bir ürün, marka adını izinsiz kullanıyor olabilir; bu fark bir denetim bulgusudur.
+Hepsiburada’da sistem, aynı ürünün farklı sayfalarda tekrar görünmesini azaltmak için hem marka sayfasını hem kelime aramasını **Yeni eklenenler** sırasıyla tarar. Aynı SKU iki kaynakta da varsa bir kez sayılır.
+
+Marka kodu ve arama terimi birlikte girilirse sistem ikisini de tarar. Yalnızca kelime aramasında çıkan bir ürün marka adını izinsiz kullanıyor olabilir. Hepsiburada marka sayfası eksik kaldığında sistem bu farka dayanarak yeni bir bulgu oluşturmaz.
 
 Pazaryerinin araması bulanıktır; kelimeye yalnızca benzeyen alakasız ürünler de döner. Bu yüzden arama teriminden gelen bir ürün yalnız markasında ya da adında bu terim geçiyorsa takibe alınır; geri kalanı atlanır ve kaç ürünün atlandığı [Olaylar](/rehber/events) ekranına yazılır. Büyük/küçük harf, Türkçe karakterler ve boşluklar fark etmez.
 
@@ -32,11 +34,11 @@ Pazaryerinin araması bulanıktır; kelimeye yalnızca benzeyen alakasız ürün
 1. **Yeni marka grubu** alanına grubun adını yazıp **Grup Ekle**'ye tıklayın.
 2. Marka eklemek için **Grup**'u ve **Pazaryeri**'ni seçin.
 3. **Marka adı** alanına markanın adını yazın.
-4. **Arama terimi**'ni ve biliyorsanız **Marka id (opsiyonel)**'yi yazın. İkisinden en az biri gereklidir.
+4. Pazaryerine göre **Arama terimi** ve **Marka kodu (isteğe bağlı)** alanlarını doldurun.
 5. **Tür**'ü seçin: **Bizim marka** (varsayılan) ya da **Rakip marka**. Rakip markalar yalnız fiyat karşılaştırması için izlenir, denetim bulgusu üretmez.
 6. **Marka Ekle**'ye tıklayın. Ekranın üstünde **… eklendi** mesajı çıkar.
 
-Marka id'sini bilmiyorsanız boş bırakın. İlk taramadan sonra sistem, bulunan ürünlerin çoğunun taşıdığı marka id'sini **Nasıl aranıyor** sütununda önerir.
+Marka kodunu bilmiyorsanız boş bırakın. Trendyol kartlarında geçerli bir marka kodu bulunursa **Nasıl aranıyor** sütununda bir öneri görebilirsiniz.
 
 Aynı markayı Trendyol ve Hepsiburada için ayrı ayrı eklersiniz.
 
@@ -72,11 +74,11 @@ Dar ekranda tablo yana kaydırılabilir; **Marka** sütunu ile işlem düğmeler
 
 ## Ölü ürün önerisi
 
-Bir markanın ürünlerinin önemli bir kısmının pazaryerinde hiç değerlendirmesi yoksa bu kutu görünür. Değerlendirme sayısı satış hızının elimizdeki en iyi göstergesidir; hiç değerlendirmesi olmayan ürün büyük olasılıkla satmıyor.
+Bu kutuda yalnızca aktif ve değerlendirme sayısı sıfır olan ürünler önerilir. Değerlendirme sayısı okunamayan ürünler öneriye girmez. Aynı marka iki pazaryerinde izleniyorsa her biri için ayrı işlem yapabilirsiniz.
 
-Her satırda marka, toplam ürün, değerlendirmesiz ürün sayısı ve oranı, ayrıca bu ürünler duraklatılırsa satıcı taramasının ne kadar kısalacağı (**derin tarama … dk → … dk**) yazar.
+Her satırda marka, pazaryeri, aktif ürün sayısı, bunların kaçının değerlendirme almadığı ve hepsini duraklatırsanız satıcı taramasının tahmini süresi gösterilir.
 
-**Duraklat**'a tıklayınca kaç ürünün duraklatılacağı sorulur. Ürünler **silinmez**; listede kalır ve [Takip Edilen Ürünler](/rehber/tracked-products) ekranından istediğiniz zaman sürdürebilirsiniz. Çok sayıda ürün varsa her seferinde bir kısmı işlenir; kalanlar için tekrar tıklayın. Bu işlem Yönetici ve Fiyat Yöneticisi rollerine açıktır.
+**Duraklat** ile tek seferde en fazla 500 ürünü duraklatabilirsiniz. İşlem sonunda kaç ürünün duraklatıldığını ve varsa kaçının kaldığını görürsünüz. Uygun ürün kalmadığında öneri kaybolur. Ürünler listede kaldığı için tablodaki toplam değişmez. Duraklatılanların sayısı ayrıca gösterilir. [Takip Edilen Ürünler](/rehber/tracked-products) ekranında **Sürdür** ile taramayı yeniden başlatabilirsiniz. Bu işlem Yönetici ve Fiyat Yöneticisi rollerine açıktır.
 
 ## Sık sorulanlar
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, within, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, it, expect, vi } from 'vitest';
 import { PeriodDashboard } from '../period-dashboard';
 import { recentMonth } from '../brand-date/dates';
@@ -110,6 +110,31 @@ it('distinguishes missing offers from zero stock, filters Turkish text and opens
 });
 it('does not show a misleading zero when a marketplace lacks observations', async () => {
   load({ ...data, cards: [] });
-  expect(await screen.findByText('Bu seçim için kayıtlı ürün kartı yok.')).toBeTruthy();
+  expect(await screen.findByText('Bu seçimde takibi açık, eşleşmiş veya favori kart yok.')).toBeTruthy();
   expect(screen.queryByText('Açık fiyat ihlali')).toBeNull();
+});
+
+it('defaults to listings and keeps the chosen scope when changing filters or opening seller groups', async () => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  load(data);
+  const select = screen.getByRole('combobox', { name: 'Ürün kapsamı' }) as HTMLSelectElement;
+  expect(select.value).toBe('listed');
+  fireEvent.change(select, { target: { value: 'all' } });
+  await waitFor(() =>
+    expect(fetch).toHaveBeenCalledWith(
+      '/api/brand-reports/overview?' + period + '&scope=all',
+      expect.anything(),
+    ),
+  );
+  expect((await screen.findByRole('link', { name: '1 yeni' })).getAttribute('href')).toBe(
+    '/watched-brands/sellers?' + period + '&scope=all&cohort=new',
+  );
+  fireEvent.change(screen.getByRole('combobox', { name: 'Marka' }), { target: { value: '' } });
+  expect(new URLSearchParams(location.search).get('scope')).toBe('all');
+  expect(new URLSearchParams(location.search).has('brand')).toBe(false);
+  await screen.findByRole('link', { name: '1 yeni' });
+  fireEvent.change(select, { target: { value: 'listed' } });
+  expect(new URLSearchParams(location.search).has('scope')).toBe(false);
+  await screen.findByRole('link', { name: '1 yeni' });
+  vi.restoreAllMocks();
 });

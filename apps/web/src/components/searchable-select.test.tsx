@@ -40,6 +40,11 @@ describe('SearchableSelect', () => {
 
     fireEvent.change(input, { target: { value: 'ılık' } });
     expect(optionLabels()).toEqual(['Ilık Market3 ürün']);
+
+    fireEvent.change(input, { target: { value: ' İLİK ' } });
+    expect(optionLabels()).toEqual(['Ilık Market3 ürün']);
+    fireEvent.change(input, { target: { value: '  IPEK MAGAZA 12 URUN ' } });
+    expect(optionLabels()).toEqual(['İpek Mağaza12 ürün']);
   });
 
   it('selects the highlighted option with Enter and closes', () => {

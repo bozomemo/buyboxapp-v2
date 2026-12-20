@@ -10,6 +10,33 @@ type Product = Awaited<ReturnType<typeof brandProductsRepo.queryBrandProducts>>[
 function money(price: string | null | undefined) {
   return price == null ? '—' : formatMoney(BigInt(price));
 }
+function deviation(
+  history: Awaited<ReturnType<typeof trackedProductsRepo.trackedProductObservationsSince>>,
+  until: number,
+  currentPrice: string | null | undefined,
+  useFinalPrice = true,
+) {
+  let sum = 0n;
+  let count = 0;
+  for (const look of history) {
+    const price = useFinalPrice ? (look.finalPrice ?? look.price) : look.price;
+    if (
+      look.observedAt <= until &&
+      look.status === 'ok' &&
+      look.rank === 1 &&
+      look.offeredStock !== 0 &&
+      price != null &&
+      price > 0n
+    ) {
+      sum += price;
+      count++;
+    }
+  }
+
+  const current = Number(currentPrice);
+  const average = count ? Number(sum) / count : null;
+  return current > 0 && average !== null ? (current - average) / average : null;
+}
 export async function productRow(product: Product, since: number, until: number) {
   const db = getAppDb();
   const cards = await brandProductsRepo.listBrandProductCardDetails(db, product.id);
@@ -19,27 +46,10 @@ export async function productRow(product: Product, since: number, until: number)
         trackedProductsRepo.getTrackedProduct(db, card.trackedProductId),
         trackedProductsRepo.trackedProductObservationsSince(db, card.trackedProductId, since, until),
       ]);
-      let sum = 0n;
-      let count = 0;
-      for (const look of history) {
-        const price = look.finalPrice ?? look.price;
-        if (
-          look.observedAt <= until &&
-          look.status === 'ok' &&
-          look.rank === 1 &&
-          look.offeredStock !== 0 &&
-          price != null &&
-          price > 0n
-        ) {
-          sum += price;
-          count++;
-        }
-      }
       return {
         card,
         tracked,
-        sum,
-        count,
+        history,
         brand: tracked?.brandName || undefined,
         category: tracked?.categoryName || undefined,
       };
@@ -58,6 +68,7 @@ export async function productRow(product: Product, since: number, until: number)
     return matches.length ? matches.map((line) => ({ channel, line })) : [{ channel, line: undefined }];
   });
   return {
+    unlinked: false,
     stock: await hepsiburadaStock(db, cards),
     id: product.id,
     name: product.name,
@@ -70,10 +81,8 @@ export async function productRow(product: Product, since: number, until: number)
     referencePrice: formatMoney(product.referencePrice),
     lanes: lanes.map(({ channel, line }) => {
       const detail = line && details.get(line.card.trackedProductId);
-      const current = Number(detail?.buyboxPrice);
-      const average = line && line.count > 0 ? Number(line.sum) / line.count : null;
       return {
-        deviation: current > 0 && average !== null ? (current - average) / average : null,
+        deviation: line ? deviation(line.history, until, detail?.buyboxPrice) : null,
         market: markets[channel as keyof typeof markets] ?? channel,
         id: line?.card.id ?? channel,
         price: money(detail?.buyboxPrice),
@@ -86,3 +95,43 @@ export async function productRow(product: Product, since: number, until: number)
   };
 }
 export type ListingRow = Awaited<ReturnType<typeof productRow>>;
+
+export async function favouriteRows(
+  cards: trackedProductsRepo.TrackedProductListRow[],
+  since: number,
+  until: number,
+): Promise<ListingRow[]> {
+  const db = getAppDb();
+  const report = await cardReport(db, cards);
+  return Promise.all(
+    cards.map(async (card, i) => {
+      const detail = report[i]!;
+      const history = await trackedProductsRepo.trackedProductObservationsSince(db, card.id, since, until);
+      return {
+        id: 'favourite:' + card.id,
+        unlinked: true,
+        stock: null,
+        name: detail.label || card.productRef,
+        barcode: card.barcode ?? null,
+        image: undefined,
+        brand: card.brandName || undefined,
+        category: card.categoryName || undefined,
+        unitPrice: '—',
+        referencePrice: '—',
+        lanes: [
+          {
+            id: card.id,
+            trackedId: card.id,
+            ref: card.productRef,
+            market: markets[card.marketplaceCode as keyof typeof markets] ?? card.marketplaceCode,
+            detail,
+            price: money(detail.buyboxPrice),
+            multiplier: 1,
+            // Unlinked cards report the shelf price in cardReport. Compare like with like.
+            deviation: deviation(history, until, detail.buyboxPrice, false),
+          },
+        ],
+      };
+    }),
+  );
+}

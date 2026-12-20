@@ -1,9 +1,5 @@
 import type { GuideTopic } from './topic';
-
-/** Lowercases the Turkish way, so "İlan" and "ilan", "IŞIK" and "ışık" compare equal (doc 19 §5). */
-export function foldTr(s: string): string {
-  return s.toLocaleLowerCase('tr-TR');
-}
+import { foldSearch } from '../search';
 
 /**
  * Words the customer types for what the guide calls something else. The search box suggests
@@ -15,7 +11,7 @@ const SYNONYMS: readonly (readonly string[])[] = [
   ['şifre', 'parola'],
   ['dip fiyat', 'taban fiyat', 'minimum fiyat', 'en düşük fiyat'],
   ['2fa', 'iki adımlı', 'doğrulama kodu'],
-];
+].map((group) => group.map(foldSearch));
 
 /** The query, plus the query with each synonym swapped in. */
 function variants(q: string): string[] {
@@ -33,11 +29,11 @@ type Searchable = Pick<GuideTopic, 'title' | 'headings' | 'body'>;
 
 /** Title hits first, then heading hits, then body hits; a blank query returns everything. */
 export function searchTopics<T extends Searchable>(topics: readonly T[], query: string): readonly T[] {
-  const q = foldTr(query.trim());
+  const q = foldSearch(query);
   if (q === '') return topics;
   const qs = variants(q);
   const hit = (text: string) => {
-    const folded = foldTr(text);
+    const folded = foldSearch(text);
     return qs.some((v) => folded.includes(v));
   };
   const rank = (t: T): number => {
@@ -58,7 +54,7 @@ export function searchTopics<T extends Searchable>(topics: readonly T[], query: 
  * titles only). Markdown emphasis and link targets are dropped; `null` when the body has no hit.
  */
 export function matchSnippet(body: string, query: string): string | null {
-  const q = foldTr(query.trim());
+  const q = foldSearch(query);
   if (q === '') return null;
   const qs = variants(q);
   const plain = body
@@ -67,6 +63,6 @@ export function matchSnippet(body: string, query: string): string | null {
     .replace(/[*_`#>|]/g, '')
     .replace(/\s+/g, ' ');
   const sentences = plain.split(/(?<=[.!?])\s+/);
-  const found = sentences.find((sentence) => qs.some((v) => foldTr(sentence).includes(v)));
+  const found = sentences.find((sentence) => qs.some((v) => foldSearch(sentence).includes(v)));
   return found ? found.trim() : null;
 }

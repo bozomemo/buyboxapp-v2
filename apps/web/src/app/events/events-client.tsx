@@ -127,7 +127,8 @@ export function EventsClient() {
   useEffect(load, [load]);
 
   useEffect(() => {
-    if (!listingQuery) {
+    const term = listingQuery.trim();
+    if (!term) {
       setListingOptions([]);
       return;
     }
@@ -135,7 +136,7 @@ export function EventsClient() {
       // The autocomplete's own fetch, not the screen's primary load — a failure here just means
       // no suggestions show, so it is left un-alarmed rather than routed through the retry banner
       // that a failed primary load gets (doc 15 §3.2 governs the primary load, not every request).
-      fetch(`/api/competitors/listings?text=${encodeURIComponent(listingQuery)}`)
+      fetch(`/api/competitors/listings?text=${encodeURIComponent(term)}`)
         // An error response carries no `rows`; treating it as "no suggestions" keeps an
         // `undefined` out of state, where the dropdown's `.length` would crash the whole screen.
         .then((r) => (r.ok ? r.json() : null))

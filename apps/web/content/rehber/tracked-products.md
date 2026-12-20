@@ -23,6 +23,8 @@ Başlığın altındaki özet satırı filtreye uyan **ürün** sayısını, izl
 
 ## Filtreler
 
+Ürün ve satıcı ararken **i, İ, ı, I** aynı kabul edilir. **ç/c, ğ/g, ö/o, ş/s, ü/u** harflerini de birbirinin yerine yazabilirsiniz. Örneğin **balikli** yazınca **Balıklı** bulunur. Aramanın başındaki ve sonundaki boşluklar sonucu etkilemez.
+
 - **Ara**: ürün adı veya kodu.
 - **Marka**: izlenen marka. Marka seçince **Kategori** ve **Satıcı** listeleri o markaya göre daralır.
 - **Kategori**: parantez içinde kategorideki ürün sayısı yazar.

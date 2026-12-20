@@ -24,6 +24,7 @@ import {
   type SQL,
 } from 'drizzle-orm';
 import type { AppDatabase } from '../client.js';
+import { searchContains } from '../search.js';
 import * as mysqlSchema from '../schema/mysql.js';
 import * as postgresSchema from '../schema/postgres.js';
 import * as sqliteSchema from '../schema/sqlite.js';
@@ -1082,6 +1083,8 @@ export interface TrackedProductQueryOptions {
    * the rows that lane keeps fresh.
    */
   readonly listedOnly?: boolean;
+  /** Standalone favourites in the product view. Linked cards already have a row. */
+  readonly unlinkedFavouritesOnly?: boolean;
   /**
    * Hides products whose last successful look found **nobody selling** (`has_sellers = false`)
    * — the list screen's default (2026-11-08 seller filters spec §2). Not-yet-looked products
@@ -1177,6 +1180,12 @@ function buildTrackedWhere(
   sellerCount: SQL<number>,
 ) {
   const parts = [];
+  if (options.unlinkedFavouritesOnly) {
+    parts.push(
+      eq(t.isFavourite, true),
+      sql`not exists (select 1 from ${cards} where ${cards.trackedProductId} = ${t.id})`,
+    );
+  }
   if (options.listedOnly) {
     // `exists`, not a join: a join would need a `distinct` to keep a product with two cards out
     // of the page twice, and `distinct` with the `count()` beside it is where that goes wrong
@@ -1212,11 +1221,8 @@ function buildTrackedWhere(
   if (options.minSellerCount !== undefined)
     parts.push(gte(sellerCount, options.minSellerCount));
   if (options.minRatingCount !== undefined) parts.push(gte(t.ratingCount, options.minRatingCount));
-  if (options.text !== undefined && options.text.trim() !== '') {
-    // A bound parameter, not interpolation.
-    const pattern = `%${options.text.trim()}%`;
-    parts.push(or(like(t.label, pattern), like(t.productRef, pattern)));
-  }
+  const search = searchContains(options.text, t.label, t.productRef);
+  if (search) parts.push(search);
   return parts.length === 0 ? undefined : and(...parts);
 }
 
