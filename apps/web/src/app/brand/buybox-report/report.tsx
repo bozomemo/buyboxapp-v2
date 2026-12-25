@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import type { Daily } from '@buybox/jobs';
 import { DateFilter } from '@/components/brand-date/date-filter';
 import { turkeyDate } from '@/components/brand-date/dates';
-import { buttonClass } from '@/components/ui';
+import { PermissionFieldset } from '@/lib/permissions';
+import { Button, TextInput, PageHeader, buttonClass } from '@/components/ui';
 const api = '/api/brand-reports/buybox';
 const money = (n: number | null) =>
   n === null ? '—' : n.toLocaleString('tr-TR', { style: 'currency', currency: 'TRY' });
@@ -154,10 +155,12 @@ export default function Report() {
   return (
     <section className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="mr-auto text-xl font-bold">Buybox Raporu</h1>
-        <button className={style} onClick={() => setRange(yesterday())}>
+        <div className="mr-auto">
+          <PageHeader title="Buybox Raporu" />
+        </div>
+        <Button variant="secondary" size="sm" onClick={() => setRange(yesterday())}>
           Dün
-        </button>
+        </Button>
         <DateFilter range={range} onChange={setRange} />
         <a className={style} href="/brand/listings">
           İlanlardan seç
@@ -177,20 +180,26 @@ export default function Report() {
             Önceki günün Excel raporu aşağıdaki alıcıya gönderilir. SMTP kurulumu ve çalışan arka plan hizmeti
             gerekir.
           </p>
-          <label className="mr-3">
-            Alıcı{' '}
-            <input
-              className="rounded border border-slate-400/50 p-1"
-              type="email"
-              placeholder="E-posta adresi"
-              value={address}
-              disabled={busy || !!data.recipient}
-              onChange={(e) => setAddress(e.target.value)}
-            />
-          </label>
-          <button className={style} disabled={busy || (!data.recipient && !address.trim())} onClick={toggle}>
-            {data.recipient ? 'Gönderimi duraklat' : 'Günlük gönderimi başlat'}
-          </button>
+          <PermissionFieldset permission="settings.manage">
+            <label className="mr-3">
+              Alıcı{' '}
+              <TextInput
+                type="email"
+                placeholder="E-posta adresi"
+                value={address}
+                disabled={busy || !!data.recipient}
+                onChange={(e) => setAddress(e.target.value)}
+              />
+            </label>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={busy || (!data.recipient && !address.trim())}
+              onClick={toggle}
+            >
+              {data.recipient ? 'Gönderimi duraklat' : 'Günlük gönderimi başlat'}
+            </Button>
+          </PermissionFieldset>
         </details>
       )}
       {error && <p role="alert">{error}</p>}

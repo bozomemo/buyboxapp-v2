@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { buttonClass } from '@/components/ui';
+import { Button, buttonClass } from '@/components/ui';
 export function ReportPicker({ ids }: { ids: string[] }) {
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState('');
@@ -29,12 +29,12 @@ export function ReportPicker({ ids }: { ids: string[] }) {
     <>
       {ids.length > 0 && (
         <>
-          <button disabled={busy} className={buttonClass('secondary', 'sm')} onClick={() => save(true)}>
+          <Button variant="secondary" size="sm" disabled={busy} onClick={() => save(true)}>
             Rapora ekle ({ids.length})
-          </button>
-          <button disabled={busy} className={buttonClass('secondary', 'sm')} onClick={() => save(false)}>
+          </Button>
+          <Button variant="secondary" size="sm" disabled={busy} onClick={() => save(false)}>
             Rapordan çıkar
-          </button>
+          </Button>
         </>
       )}
       <a className={buttonClass('secondary', 'sm')} href="/brand/buybox-report">
