@@ -111,8 +111,10 @@ Komisyon tarifesini [Kâr Ayarları](/rehber/brand-profit) ekranından yükleyin
 
 ## Buybox Raporu
 
-İlanlar’da satırları işaretleyip **Rapora ekle** veya **Rapordan çıkar** seçeneğini kullanın. Her pazaryeri kartı ayrı görünür. PostgreSQL kurulumlarında en fazla 50 kart ve 31 gün seçebilirsiniz.
+İlanlar’da satırları işaretleyip **Rapora ekle** veya **Rapordan çıkar** seçeneğini kullanın. Açılan pencerede her kartı ayrı ayrı işaretleyebilir, tek bir pazaryerini veya tüm kartları seçebilirsiniz. Seçmediğiniz kartların rapordaki durumu değişmez. PostgreSQL kurulumlarında en fazla 50 kart ve 31 gün seçebilirsiniz.
 
 **Buybox Raporu** önceki günü açar. Satıcı veya fiyat değiştiğinde hareketler ayrı satırlara yazılır. Süreler son başarılı taramanın bir sonraki gözleme kadar geçerli olduğu varsayımıyla hesaplanır. En uzun süre Buybox’ta kalan satıcının günlük payı tüm fiyatlarını kapsar. En uzun kaldığı fiyatın payı ayrıca gösterilir.
 
 **Excel’e aktar** ile özet ve grafiklere ulaşabilirsiniz. Yönetici, **Günlük e-posta** bölümünden rapor alıcısını girip gönderimi başlatabilir. Önceki günün raporu Türkiye saatiyle 08.00’de hazırlanır. Bu ayar genel bildirimlerden bağımsızdır.
+
+**Tek seferlik e-posta gönder** ile yönetici, seçili tarih aralığındaki Excel raporunu tek bir adrese gönderebilir. Dönemi ve alıcıyı kontrol edip **Şimdi gönder** düğmesine basın. Bu işlem günlük alıcıyı değiştirmez ve genel bildirimleri açmaz.

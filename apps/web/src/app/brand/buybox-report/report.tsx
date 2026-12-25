@@ -1,9 +1,9 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Daily } from '@buybox/jobs';
 import { DateFilter } from '@/components/brand-date/date-filter';
 import { turkeyDate } from '@/components/brand-date/dates';
-import { PermissionFieldset } from '@/lib/permissions';
+import { PermissionFieldset, useCan } from '@/lib/permissions';
 import { Button, TextInput, PageHeader, buttonClass } from '@/components/ui';
 const api = '/api/brand-reports/buybox';
 const money = (n: number | null) =>
@@ -111,10 +111,22 @@ export default function Report() {
     [address, setAddress] = useState(''),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
+  const canSend = useCan()('settings.manage');
+  const [showSend, setShowSend] = useState(false);
+  const [singleAddress, setSingleAddress] = useState('');
+  const [sending, setSending] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [sendError, setSendError] = useState('');
+  const locked = useRef(false);
+  const period = [range.from, range.to].map((date) => date.split('-').reverse().join('.')).join(' – ');
   const url = api + '?' + new URLSearchParams(range);
   useEffect(() => {
     let live = true;
     setData(undefined);
+    setShowSend(false);
+    setSingleAddress('');
+    setSendError('');
+    setNotice('');
     setError('');
     fetch(url)
       .then(async (r) => {
@@ -133,6 +145,35 @@ export default function Report() {
       live = false;
     };
   }, [url]);
+  async function sendOnce(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const recipient = singleAddress.trim();
+    if (!data?.days.length || !recipient || locked.current) return;
+    locked.current = true;
+    setSending(true);
+    setSendError('');
+    setNotice('');
+    try {
+      const res = await fetch(api + '/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...range, recipient, cards: [...new Set(data.days.map((d) => d.card.id))] }),
+      });
+      const body = await res.json();
+      if (!res.ok || !body.ok) {
+        setSendError(body.message || body.error || 'Gönderim doğrulanamadı.');
+        return;
+      }
+      setNotice(period + ' · ' + recipient + ' için gönderim e-posta sunucusu tarafından kabul edildi.');
+      setShowSend(false);
+      setSingleAddress('');
+    } catch {
+      setSendError('Gönderim sonucu alınamadı. Tekrar denemeden önce alıcıyı kontrol edin.');
+    } finally {
+      locked.current = false;
+      setSending(false);
+    }
+  }
   async function toggle() {
     if (!data) return;
     setBusy(true);
@@ -158,10 +199,12 @@ export default function Report() {
         <div className="mr-auto">
           <PageHeader title="Buybox Raporu" />
         </div>
-        <Button variant="secondary" size="sm" onClick={() => setRange(yesterday())}>
+        <Button variant="secondary" size="sm" disabled={sending} onClick={() => setRange(yesterday())}>
           Dün
         </Button>
-        <DateFilter range={range} onChange={setRange} />
+        <fieldset disabled={sending}>
+          <DateFilter range={range} onChange={setRange} />
+        </fieldset>
         <a className={style} href="/brand/listings">
           İlanlardan seç
         </a>
@@ -170,7 +213,81 @@ export default function Report() {
             Excel’e aktar
           </a>
         )}
+        {canSend && !!data?.days.length && (
+          <Button
+            size="sm"
+            disabled={sending}
+            aria-expanded={showSend}
+            aria-controls="report-send"
+            onClick={() => {
+              setShowSend(!showSend);
+              setNotice('');
+              setSendError('');
+              setSingleAddress('');
+            }}
+          >
+            Tek seferlik e-posta gönder
+          </Button>
+        )}
       </div>
+      {canSend && showSend && !!data?.days.length && (
+        <form
+          id="report-send"
+          className="rounded-xl border border-slate-400/30 p-4 text-sm"
+          onSubmit={sendOnce}
+        >
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="mr-auto">
+              <strong>Excel raporu · {period}</strong>
+              <p className="mt-1 text-xs opacity-75">
+                Yalnızca bu adrese bir kez gönderilir. Günlük alıcı değişmez.
+              </p>
+            </div>
+            <label className="flex flex-col gap-1">
+              Tek seferlik alıcı
+              <TextInput
+                type="email"
+                autoFocus
+                required
+                maxLength={254}
+                autoComplete="off"
+                placeholder="E-posta adresi"
+                value={singleAddress}
+                disabled={sending}
+                onChange={(e) => {
+                  setSingleAddress(e.target.value);
+                  setSendError('');
+                }}
+              />
+            </label>
+            <Button
+              variant="secondary"
+              size="sm"
+              type="button"
+              disabled={sending}
+              onClick={() => {
+                setSingleAddress('');
+                setShowSend(false);
+              }}
+            >
+              Vazgeç
+            </Button>
+            <Button size="sm" type="submit" disabled={sending || !singleAddress.trim()}>
+              {sending ? 'Gönderiliyor…' : 'Şimdi gönder'}
+            </Button>
+          </div>
+          {sendError && (
+            <p className="mt-2 text-(--color-warning)" role="alert">
+              {sendError}
+            </p>
+          )}
+        </form>
+      )}
+      {notice && (
+        <p className="text-sm text-(--color-success)" role="status">
+          {notice}
+        </p>
+      )}
       {data && (
         <details className="text-sm">
           <summary className="cursor-pointer">
@@ -206,8 +323,8 @@ export default function Report() {
       {!data && !error && <p>Rapor hazırlanıyor…</p>}
       {data && !data.days.length && (
         <p>
-          İlanlar’da ürünleri seçip “Rapora ekle”ye basın. Seçilen ürünün tüm pazaryeri kartları ayrı
-          gösterilir.
+          İlanlar’da ürünleri seçip “Rapora ekle”ye basın. Ardından istediğiniz pazaryeri kartlarını
+          işaretleyin.
         </p>
       )}
       {!!data?.days.length && (

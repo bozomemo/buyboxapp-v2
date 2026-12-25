@@ -19,7 +19,7 @@ import {
   Loader2,
   Package,
 } from '@/components/icon';
-import {ReportPicker} from './report-picker';
+import { ReportPicker } from './report-picker';
 import { DateFilter } from '@/components/brand-date/date-filter';
 import type { queryListings } from '@/app/brand/listings/query-listings';
 import { readFilters } from '@/app/brand/listings/column-values';
@@ -146,7 +146,7 @@ export function NativeListings({ rows, total, range, filters, q, sort, page, lim
         help="Her stok ürününün pazaryerlerindeki fiyatları aynı satırda yer alır. Eşleşmemiş favoriler ayrı satırlarda gösterilir. Buybox sapması, güncel fiyatın seçili dönem ortalamasından yüzde farkıdır. Fiyat ve sapma sıralaması en düşük güncel Buybox fiyatlı kartı esas alır."
         action={
           <div className={css.topActions}>
-<ReportPicker ids={selectedRows.flatMap(row=>row.lanes.flatMap(l=>l.trackedId?[l.trackedId]:[]))}/>
+            <ReportPicker rows={selectedRows} />
             <Link
               prefetch={false}
               className={buttonClass('secondary', 'sm')}

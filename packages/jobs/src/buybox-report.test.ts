@@ -55,3 +55,36 @@ it('exports linked summary, pie and price chart', async () => {
   expect(await zip.file('xl/charts/c1_0.xml')!.async('string')).toContain('pieChart');
   expect(await zip.file('xl/charts/c1_1.xml')!.async('string')).toContain('lineChart');
 });
+
+it('starts both tables on row 3, with labelled product code and no stray notes', async () => {
+  const zip = await JSZip.loadAsync(await workbook([day]));
+  const xml = async (path: string) => zip.file('xl/' + path + '.xml')!.async('string');
+  const strings = await xml('sharedStrings');
+  expect(strings).not.toMatch(/Paylar 24 saat|Son başarılı gözlem|Özete dön|detayı aç/);
+  expect(strings).toContain('Ürün kodu');
+  expect(strings).toContain(card.barcode);
+  const summary = await xml('worksheets/sheet1');
+  expect(summary).toContain('ref="A3" location="&apos;01 · Trendyol&apos;!A1"');
+  const s = await xml('worksheets/sheet2');
+  expect(s).toContain('ref="A1" location="&apos;Özet&apos;!A3"');
+  expect(s).toContain('ySplit="2"');
+  expect(s).toMatch(/<c r="I1"[^>]*><v>2100<\/v>/);
+  expect(s).toMatch(/<row r="2"[^>]*><c r="A2"/);
+  expect(s).toMatch(/<c r="B3"[^>]*><v>1840<\/v>/);
+  expect(s).not.toContain('r="G2"');
+  const pie = await xml('charts/c1_0');
+  expect(pie).toContain("'01 · Trendyol'!$H$3:$H$6");
+  expect(pie).toContain('$I$3:$I$6');
+  expect(pie).toContain('Teklif / veri yok');
+  expect(await xml('charts/c1_1')).toContain('$B$3:$B$6');
+});
+it('retains days, handles no offers, and escapes seller names in native chart labels', async () => {
+  const d = summarize(card, [{ ...moves[0]!, at: start, name: 'Zoo & <Co>' }], date, start + 86400000);
+  const next = summarize(card, [], '2026-12-21', start + 2 * 86400000);
+  const zip = await JSZip.loadAsync(await workbook([d, next]));
+  expect(await zip.file('xl/sharedStrings.xml')!.async('string')).toContain('20.12.2026  –  21.12.2026');
+  expect(await zip.file('xl/charts/c1_0.xml')!.async('string')).toContain('Zoo &amp; &lt;Co&gt;');
+  expect(await zip.file('xl/charts/c1_1.xml')!.async('string')).toContain('$A$3:$A$3');
+  expect(await zip.file('xl/charts/c2_0.xml')!.async('string')).toContain('Teklif / veri yok');
+  expect(zip.file('xl/charts/c2_1.xml')).toBeNull();
+});

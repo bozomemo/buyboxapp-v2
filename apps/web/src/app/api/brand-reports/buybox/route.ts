@@ -1,8 +1,8 @@
 import { withPermission, type AuthContext } from '@/lib/server/auth/guard';
 import { getAppDb } from '@/lib/server/db';
 import { configRepo, newId } from '@buybox/db';
-import { selectedCards, dailyReports, workbook, reportRecipient, reportKey, reportMail } from '@buybox/jobs';
-import { isRange, turkeyDate } from '@/components/brand-date/dates';
+import { selectedCards, workbook, reportRecipient, reportKey, reportMail } from '@buybox/jobs';
+import { loadReport } from './load-report';
 import { sql } from 'drizzle-orm';
 const bad = (message: string) => Response.json({ message }, { status: 400 });
 export const GET = withPermission('view', async (request: Request) => {
@@ -10,17 +10,15 @@ export const GET = withPermission('view', async (request: Request) => {
     q = new URL(request.url).searchParams;
   const from = q.get('from') ?? '',
     to = q.get('to') ?? '';
-  if (!isRange(from, to) || to > turkeyDate(Date.now()) || Date.parse(to) - Date.parse(from) > 30 * 86400000)
-    return bad('En fazla 31 gün seçin. Bitiş tarihi bugünü geçemez.');
-  if (db.dialect !== 'postgres') return bad('Buybox raporu PostgreSQL gerektirir.');
-  const ids = await selectedCards(db);
-  const days = await dailyReports(db, ids, from, to);
+  const report = await loadReport(from, to);
+  if (report instanceof Response) return report;
+  const { days, filename } = report;
   if (q.has('excel')) {
     if (!days.length) return bad('Rapor boş.');
     return new Response(new Uint8Array(await workbook(days)), {
       headers: {
         'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        'Content-Disposition': 'attachment; filename="Buybox-' + from + '-' + to + '.xlsx"',
+        'Content-Disposition': 'attachment; filename="' + filename + '"',
         'Cache-Control': 'private, no-store',
       },
     });

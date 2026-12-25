@@ -21,6 +21,7 @@ vi.mock('@/app/brand/listings/listings-data', () => ({
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace, push: vi.fn() }) }));
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   localStorage.clear();
   vi.clearAllMocks();
 });
@@ -58,10 +59,10 @@ const row: ListingRow = {
     },
   ],
 };
-function example() {
+function example(product = row) {
   return render(
     <NativeListings
-      rows={[row]}
+      rows={[product]}
       total={1}
       page={1}
       limit={30}
@@ -166,4 +167,46 @@ it('exports visible data once per marketplace and quotes unsafe spreadsheet cell
   expect(file).toContain('Trendyol');
   expect(file).toContain("'=3+1");
   expect(file).not.toContain('Tahmini kâr');
+});
+
+function reportSelection(product: ListingRow) {
+  const post = vi.fn().mockResolvedValue({ ok: true });
+  vi.stubGlobal('fetch', post);
+  const { container } = example(product);
+  fireEvent.click(screen.getByLabelText('Mama seç'));
+  const dialog = container.querySelector('dialog')!;
+  dialog.showModal = () => dialog.setAttribute('open', '');
+  dialog.close = () => dialog.removeAttribute('open');
+  return { post, picker: within(dialog) };
+}
+it('adds a single chosen card and can remove just the other marketplace', async () => {
+  const ty = { ...row.lanes[1]!, trackedId: 'ty1', ref: '111' };
+  const { post, picker } = reportSelection({
+    ...row,
+    lanes: [row.lanes[0]!, ty, { ...ty, id: 'ty2', trackedId: 'ty2', ref: '222' }],
+  });
+  fireEvent.click(screen.getByText('Rapora ekle'));
+  expect(picker.getAllByRole('checkbox', { checked: false })).toHaveLength(3);
+  expect(picker.getByText('Seçilenleri ekle').hasAttribute('disabled')).toBe(true);
+  fireEvent.click(picker.getByText('Sadece Trendyol'));
+  expect(picker.getAllByRole('checkbox', { checked: true })).toHaveLength(2);
+  fireEvent.click(picker.getByRole('checkbox', { name: /111/ }));
+  fireEvent.click(picker.getByText('Seçilenleri ekle'));
+  await screen.findByText('Rapor seçimi kaydedildi.');
+  expect(JSON.parse(post.mock.calls[0]![1].body)).toEqual({ ids: ['ty2'], add: true });
+  fireEvent.click(screen.getByText('Rapordan çıkar'));
+  expect(picker.queryAllByRole('checkbox', { checked: true })).toHaveLength(0);
+  fireEvent.click(picker.getByText('Sadece Hepsiburada'));
+  fireEvent.click(picker.getByText('Seçilenleri çıkar'));
+  await screen.findByText('Seçilen kartlar rapordan çıkarıldı.');
+  expect(JSON.parse(post.mock.calls[1]![1].body)).toEqual({ ids: ['hb'], add: false });
+  expect(post).toHaveBeenCalledTimes(2);
+});
+it('skips the unlinked marketplace placeholder and allows cancelling without saving', () => {
+  const { post, picker } = reportSelection(row);
+  fireEvent.click(screen.getByText('Rapora ekle'));
+  expect(picker.getAllByRole('checkbox')).toHaveLength(1);
+  expect(picker.getByRole('checkbox', { name: /SKU/, checked: true })).toBeTruthy();
+  fireEvent.click(picker.getByText('Vazgeç'));
+  expect(post).not.toHaveBeenCalled();
 });

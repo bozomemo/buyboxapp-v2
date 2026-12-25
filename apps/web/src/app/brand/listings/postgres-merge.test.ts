@@ -1,4 +1,7 @@
 // @vitest-environment node
+import { POST as changeCards } from '@/app/api/brand-reports/buybox/route';
+import { POST as mailOnce } from '@/app/api/brand-reports/buybox/send/route';
+import JSZip from 'jszip';
 import { dailyReports, sendDailyReport, reportKey, reportMail } from '@buybox/jobs';
 import { expect, it, vi } from 'vitest';
 import { sql } from 'drizzle-orm';
@@ -30,6 +33,11 @@ import { productRow } from './listings-data';
 import { matches, readFilters } from './column-values';
 import { queueNewSellerIdentities } from '../../../../../../packages/jobs/dist/pipeline/discover-seller-identities.js';
 
+const mailSpy = vi.hoisted(() => vi.fn(async (_mail: { attachments: { content: Buffer }[] }) => undefined));
+vi.mock('@buybox/adapters', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@buybox/adapters')>()),
+  createSmtpTransport: async () => ({ sendMail: mailSpy }),
+}));
 const url = process.env.BRAND_DISPOSABLE_PG;
 it.skipIf(!url)(
   'keeps linked cards in the brand period, returns unit PSF and checks each first tracked seller once',
@@ -611,6 +619,53 @@ it.skipIf(!url)(
         expect(await notificationDeliveriesRepo.pendingDeliveries(db, channel, 500, now + 664)).toHaveLength(
           1,
         );
+      }
+      // Send with both old queues populated, without activating any delivery channel.
+      process.env.SMTP_HOST = 'smtp.invalid';
+      process.env.SMTP_FROM = 'app@example.invalid';
+      const from = turkeyDate(now - 86400000),
+        to = turkeyDate(now);
+      const sendPayload = { from, to, recipient: 'single@example.invalid', cards: ['trendyol'] };
+      const once = (overrides: Record<string, unknown> = {}) =>
+        mailOnce(request('/api/brand-reports/buybox/send', { ...sendPayload, ...overrides }), routeContext());
+      expect((await once()).status).toBe(400);
+      const selectCard = async (id: string, add: boolean) => {
+        const response = await changeCards(
+          request('/api/brand-reports/buybox', { ids: [id], add }),
+          routeContext(),
+        );
+        expect(response.status).toBe(200);
+        return JSON.parse((await configRepo.getAppSetting(db, reportKey))!.value);
+      };
+      expect(await selectCard('trendyol', true)).toEqual(['trendyol']);
+      expect(await selectCard('hepsiburada', true)).toEqual(['trendyol', 'hepsiburada']);
+      expect(await selectCard('hepsiburada', false)).toEqual(['trendyol']);
+      expect((await once({ recipient: 'a@example.invalid, b@example.invalid' })).status).toBe(400);
+      expect((await once({ from: '1990-01-01' })).status).toBe(400);
+      expect((await once({ cards: ['other'] })).status).toBe(409);
+      delete process.env.SMTP_HOST;
+      expect((await once()).status).toBe(409);
+      expect(mailSpy).not.toHaveBeenCalled();
+      process.env.SMTP_HOST = 'smtp.invalid';
+      expect((await once()).status).toBe(200);
+      expect(mailSpy).toHaveBeenCalledTimes(1);
+      expect(mailSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          to: [sendPayload.recipient],
+          attachments: [expect.objectContaining({ filename: 'Buybox-' + from + '-' + to + '.xlsx' })],
+        }),
+      );
+      const zip = await JSZip.loadAsync(mailSpy.mock.calls[0]![0].attachments[0]!.content);
+      expect(zip.file(/^xl\/worksheets\/sheet\d+\.xml$/)).toHaveLength(3);
+      expect(zip.file('xl/charts/c2_0.xml')).not.toBeNull();
+      expect(await configRepo.getAppSetting(db, reportMail)).toBeUndefined();
+      mailSpy.mockRejectedValueOnce(new Error('sensitive error'));
+      const rejected = await once();
+      expect(rejected.status).toBe(502);
+      expect(await rejected.text()).not.toContain('sensitive error');
+      for (const channel of ['email', 'sms'] as const) {
+        expect(await configRepo.getAppSetting(db, 'notifications.start.' + channel)).toBeUndefined();
+        expect(await notificationDeliveriesRepo.pendingDeliveries(db, channel, 700)).toHaveLength(666);
         await notificationDeliveriesRepo.suppressBacklog(db, channel);
         expect(await notificationDeliveriesRepo.pendingDeliveries(db, channel, 500)).toHaveLength(0);
         const history = await notificationDeliveriesRepo.countByChannelAndState(db);
