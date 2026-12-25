@@ -5,7 +5,7 @@
  * `DeliverNotifications`. A failed send is retried, never lost, and never reaches back into the
  * violation that produced it: the violation is stored whether or not anybody is told.
  */
-import { and, asc, count, eq, inArray, lte, sql } from 'drizzle-orm';
+import { and, asc, gt, count, eq, inArray, lte, sql } from 'drizzle-orm';
 import type { AppDatabase } from '../client.js';
 import * as mysqlSchema from '../schema/mysql.js';
 import * as postgresSchema from '../schema/postgres.js';
@@ -43,11 +43,41 @@ export async function enqueueDeliveries(
   });
 }
 
+/** Retire the entire previous backlog before publishing a new start, even for skewed clocks.
+ * The worker also checks createdAt to exclude concurrent inserts from an older run. */
+export async function suppressBacklog(appDb: AppDatabase, channel: 'email' | 'sms') {
+  const set = { state: 'suppressed', lastError: 'Gönderim başlangıcından önceki bildirim' };
+  await runDialect(appDb, {
+    sqlite: (db) => {
+      const d = sqliteSchema.notificationDeliveries;
+      return db
+        .update(d)
+        .set(set)
+        .where(and(eq(d.channel, channel), eq(d.state, 'pending')));
+    },
+    postgres: (db) => {
+      const d = postgresSchema.notificationDeliveries;
+      return db
+        .update(d)
+        .set(set)
+        .where(and(eq(d.channel, channel), eq(d.state, 'pending')));
+    },
+    mysql: (db) => {
+      const d = mysqlSchema.notificationDeliveries;
+      return db
+        .update(d)
+        .set(set)
+        .where(and(eq(d.channel, channel), eq(d.state, 'pending')));
+    },
+  });
+}
+
 /** A channel's pending rows, oldest first. */
 export async function pendingDeliveries(
   appDb: AppDatabase,
   channel: NotificationChannelCode,
   limit: number,
+  after?: number,
 ): Promise<NotificationDeliveryRow[]> {
   return (await withDialect(appDb, {
     sqlite: (db) => {
@@ -55,7 +85,13 @@ export async function pendingDeliveries(
       return db
         .select()
         .from(d)
-        .where(and(eq(d.state, 'pending'), eq(d.channel, channel)))
+        .where(
+          and(
+            eq(d.state, 'pending'),
+            eq(d.channel, channel),
+            after === undefined ? undefined : gt(d.createdAt, after),
+          ),
+        )
         .orderBy(asc(d.createdAt))
         .limit(limit);
     },
@@ -64,7 +100,13 @@ export async function pendingDeliveries(
       return db
         .select()
         .from(d)
-        .where(and(eq(d.state, 'pending'), eq(d.channel, channel)))
+        .where(
+          and(
+            eq(d.state, 'pending'),
+            eq(d.channel, channel),
+            after === undefined ? undefined : gt(d.createdAt, after),
+          ),
+        )
         .orderBy(asc(d.createdAt))
         .limit(limit);
     },
@@ -73,7 +115,13 @@ export async function pendingDeliveries(
       return db
         .select()
         .from(d)
-        .where(and(eq(d.state, 'pending'), eq(d.channel, channel)))
+        .where(
+          and(
+            eq(d.state, 'pending'),
+            eq(d.channel, channel),
+            after === undefined ? undefined : gt(d.createdAt, after),
+          ),
+        )
         .orderBy(asc(d.createdAt))
         .limit(limit);
     },
@@ -86,14 +134,20 @@ export async function markSent(appDb: AppDatabase, ids: readonly string[], nowMs
   const set = { state: 'sent', sentAt: nowMs, lastError: null };
   await runDialect(appDb, {
     sqlite: (db) =>
-      db.update(sqliteSchema.notificationDeliveries).set(set).where(inArray(sqliteSchema.notificationDeliveries.id, list)),
+      db
+        .update(sqliteSchema.notificationDeliveries)
+        .set(set)
+        .where(inArray(sqliteSchema.notificationDeliveries.id, list)),
     postgres: (db) =>
       db
         .update(postgresSchema.notificationDeliveries)
         .set(set)
         .where(inArray(postgresSchema.notificationDeliveries.id, list)),
     mysql: (db) =>
-      db.update(mysqlSchema.notificationDeliveries).set(set).where(inArray(mysqlSchema.notificationDeliveries.id, list)),
+      db
+        .update(mysqlSchema.notificationDeliveries)
+        .set(set)
+        .where(inArray(mysqlSchema.notificationDeliveries.id, list)),
   });
 }
 
@@ -230,15 +284,24 @@ export async function countByChannelAndState(
   const rows = (await withDialect(appDb, {
     sqlite: (db) => {
       const d = sqliteSchema.notificationDeliveries;
-      return db.select({ channel: d.channel, state: d.state, n: count() }).from(d).groupBy(d.channel, d.state);
+      return db
+        .select({ channel: d.channel, state: d.state, n: count() })
+        .from(d)
+        .groupBy(d.channel, d.state);
     },
     postgres: (db) => {
       const d = postgresSchema.notificationDeliveries;
-      return db.select({ channel: d.channel, state: d.state, n: count() }).from(d).groupBy(d.channel, d.state);
+      return db
+        .select({ channel: d.channel, state: d.state, n: count() })
+        .from(d)
+        .groupBy(d.channel, d.state);
     },
     mysql: (db) => {
       const d = mysqlSchema.notificationDeliveries;
-      return db.select({ channel: d.channel, state: d.state, n: count() }).from(d).groupBy(d.channel, d.state);
+      return db
+        .select({ channel: d.channel, state: d.state, n: count() })
+        .from(d)
+        .groupBy(d.channel, d.state);
     },
   })) as { channel: NotificationChannelCode; state: DeliveryState; n: number | string }[];
   return rows.map((r) => ({ ...r, n: Number(r.n) }));
@@ -252,9 +315,17 @@ export async function countByChannelAndState(
  */
 export async function pruneNotificationDeliveries(appDb: AppDatabase, cutoffMs: number): Promise<void> {
   await runDialect(appDb, {
-    sqlite: (db) => db.delete(sqliteSchema.notificationDeliveries).where(lte(sqliteSchema.notificationDeliveries.createdAt, cutoffMs)),
+    sqlite: (db) =>
+      db
+        .delete(sqliteSchema.notificationDeliveries)
+        .where(lte(sqliteSchema.notificationDeliveries.createdAt, cutoffMs)),
     postgres: (db) =>
-      db.delete(postgresSchema.notificationDeliveries).where(lte(postgresSchema.notificationDeliveries.createdAt, cutoffMs)),
-    mysql: (db) => db.delete(mysqlSchema.notificationDeliveries).where(lte(mysqlSchema.notificationDeliveries.createdAt, cutoffMs)),
+      db
+        .delete(postgresSchema.notificationDeliveries)
+        .where(lte(postgresSchema.notificationDeliveries.createdAt, cutoffMs)),
+    mysql: (db) =>
+      db
+        .delete(mysqlSchema.notificationDeliveries)
+        .where(lte(mysqlSchema.notificationDeliveries.createdAt, cutoffMs)),
   });
 }

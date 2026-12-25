@@ -136,6 +136,7 @@ const NAV_GROUPS: {
     items: [
       { href: '/brand/products', label: 'Ürünler', icon: Package },
       { href: '/brand/listings', label: 'İlanlar', icon: Tags },
+      { href: '/brand/buybox-report', label: 'Buybox Raporu', icon: Tags },
       { href: '/brand/alerts', label: 'Alarmlar', icon: Bell },
       { href: '/brand/unmatched', label: 'Eşleşmemiş Kartlar', icon: Inbox },
       { href: '/brand/profit', label: 'Kâr Ayarları', icon: Calculator },

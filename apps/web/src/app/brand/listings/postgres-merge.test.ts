@@ -1,7 +1,9 @@
 // @vitest-environment node
-import { expect, it } from 'vitest';
+import { dailyReports, sendDailyReport, reportKey, reportMail } from '@buybox/jobs';
+import { expect, it, vi } from 'vitest';
 import { sql } from 'drizzle-orm';
 import {
+  notificationDeliveriesRepo,
   createDb,
   runMigrations,
   configRepo,
@@ -164,6 +166,9 @@ it.skipIf(!url)(
             ],
           });
         }
+        const report = await dailyReports(db, [market], turkeyDate(now), turkeyDate(now + 10000));
+        expect(report[0]?.card.psf).toBe(100);
+        expect(report.flatMap((d) => d.moves)[0]?.name).toBe('PETNOSSA');
         const seen = [ty ? account : { ...account, id: newId() }];
         await competitorSellersRepo.recordSeenSellers(db, seen);
         // Replaying only a later scan on an old database must not start a backfill.
@@ -587,6 +592,66 @@ it.skipIf(!url)(
       expect(sorted.rows[0]?.id).toBe('favourite:star');
       await trackedProductsRepo.setTrackedProductFavourite(db, 'star', false, now);
       expect((await queryListings({ q: 'test-star' })).total).toBe(0);
+      // More than one worker batch, including retry rows and a future timestamp.
+      for (const channel of ['email', 'sms'] as const) {
+        await notificationDeliveriesRepo.enqueueDeliveries(
+          db,
+          Array.from({ length: 666 }, (_, i) => ({
+            id: newId(),
+            subjectType: 'bandViolation' as const,
+            subjectId: newId(),
+            channel,
+            state: 'pending' as const,
+            attempts: i % 3,
+            lastError: null,
+            createdAt: now + i,
+            sentAt: null,
+          })),
+        );
+        expect(await notificationDeliveriesRepo.pendingDeliveries(db, channel, 500, now + 664)).toHaveLength(
+          1,
+        );
+        await notificationDeliveriesRepo.suppressBacklog(db, channel);
+        expect(await notificationDeliveriesRepo.pendingDeliveries(db, channel, 500)).toHaveLength(0);
+        const history = await notificationDeliveriesRepo.countByChannelAndState(db);
+        expect(history).toContainEqual({ channel, state: 'suppressed', n: 666 });
+      }
+      // Disposable database only. The fake transport never opens a connection.
+      const at = Date.parse(turkeyDate(now) + 'T08:00:00+03:00') + 86400000;
+      const sendMail = vi.fn(async (_message: unknown) => undefined);
+      const run = (time: number) =>
+        sendDailyReport(db, time, async () => ({ sendMail }), {
+          ...process.env,
+          SMTP_HOST: 'smtp.invalid',
+          SMTP_FROM: 'test@example.invalid',
+        });
+      for (const [key, value] of [
+        [reportKey, '["trendyol"]'],
+        [reportMail, 'reports@example.invalid'],
+        ['global.systemPause', 'false'],
+      ] as const) {
+        await configRepo.setAppSetting(
+          db,
+          { key, value, updatedBy: 'test', updatedAt: at - 120000 },
+          newId(),
+        );
+      }
+      await run(at - 60000);
+      expect(sendMail).not.toHaveBeenCalled();
+      await Promise.all([run(at), run(at)]);
+      await run(at + 60000);
+      expect(sendMail).toHaveBeenCalledTimes(1);
+      expect(sendMail).toHaveBeenCalledWith(
+        expect.objectContaining({
+          to: ['reports@example.invalid'],
+          attachments: [
+            expect.objectContaining({
+              filename: 'Buybox-' + turkeyDate(now) + '.xlsx',
+              content: expect.any(Buffer),
+            }),
+          ],
+        }),
+      );
     } finally {
       await db.close();
       await globalThis.__buyboxAppDb?.close();

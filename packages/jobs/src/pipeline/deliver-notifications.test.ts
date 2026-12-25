@@ -19,7 +19,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildAdapterRegistry } from '../adapter-registry.js';
 import { FakeClock } from '../clock.js';
 import type { JobContext } from '../job.js';
-import { NOTIFICATION_RECIPIENTS_SETTING_KEY, NOTIFY_MAX_ATTEMPTS, readNotificationRecipients } from '../notify-config.js';
+import {
+  NOTIFICATION_RECIPIENTS_SETTING_KEY,
+  NOTIFY_MAX_ATTEMPTS,
+  readNotificationRecipients,
+} from '../notify-config.js';
 import { createSqliteTestDb, NOW, seedMarketplace, type TestDb } from '../test-helpers.js';
 import { evaluateCardBand } from './band-alarm.js';
 import { deliverNotifications } from './deliver-notifications.js';
@@ -50,7 +54,9 @@ class FakeChannel implements NotificationChannel {
     private readonly behaviour: { ready?: boolean; fail?: boolean } = {},
   ) {}
   readiness() {
-    return this.behaviour.ready === false ? { ready: false as const, reason: `${this.code} kapalı` } : { ready: true as const };
+    return this.behaviour.ready === false
+      ? { ready: false as const, reason: `${this.code} kapalı` }
+      : { ready: true as const };
   }
   async send(message: NotificationMessage) {
     this.sent.push(message);
@@ -129,7 +135,11 @@ describe('notifications (doc 17 §6)', () => {
 
   async function deliveries() {
     const [open] = await bandViolationsRepo.queryBandViolations(db.appDb, { state: 'open' });
-    const all = await notificationDeliveriesRepo.deliveriesForSubjects(db.appDb, 'bandViolation', open ? [open.id] : []);
+    const all = await notificationDeliveriesRepo.deliveriesForSubjects(
+      db.appDb,
+      'bandViolation',
+      open ? [open.id] : [],
+    );
     return open ? (all.get(open.id) ?? []) : [];
   }
 
@@ -163,9 +173,59 @@ describe('notifications (doc 17 §6)', () => {
     expect((await deliveries()).every((r) => r.state === 'pending')).toBe(true);
   });
 
+  async function enable(channel: string, time: number) {
+    await configRepo.setAppSetting(
+      db.appDb,
+      { key: 'notifications.start.' + channel, value: String(time), updatedBy: 'test', updatedAt: time },
+      channel + time,
+    );
+  }
+
+  it('requires opt-in and leaves historical rows alone after activation', async () => {
+    await evaluateCardBand(ctx(NOW), 'tp1', link, [offer(70_00n)], NOW);
+    const email = new FakeChannel('email');
+    const sms = new FakeChannel('sms');
+    await deliverNotifications(ctx(NOW + 1), { channels: [email, sms] });
+    expect(email.sent).toHaveLength(0);
+    await enable('email', NOW + 1);
+    await evaluateCardBand(ctx(NOW + HOUR), 'tp1', link, [offer(90_00n)], NOW + HOUR);
+    await evaluateCardBand(ctx(NOW + 2 * HOUR), 'tp1', link, [offer(70_00n, 's2')], NOW + 2 * HOUR);
+    await deliverNotifications(ctx(NOW + 3 * HOUR), { channels: [email, sms] });
+    expect(email.sent).toHaveLength(1);
+    expect(sms.sent).toHaveLength(0);
+    expect(await notificationDeliveriesRepo.pendingDeliveries(db.appDb, 'email', 10)).toHaveLength(1);
+  });
+
+  it.each(['email', 'sms'] as const)(
+    'never replays %s on the boundary, pause or restart',
+    async (channel) => {
+      const out = new FakeChannel(channel);
+      const tick = () => deliverNotifications(ctx(NOW + 5 * HOUR), { channels: [out] });
+      await evaluateCardBand(ctx(NOW), 'tp1', link, [offer(7000n)], NOW);
+      await enable(channel, NOW);
+      await tick();
+      expect(out.sent).toHaveLength(0);
+      await enable(channel, 0);
+      await evaluateCardBand(ctx(NOW + HOUR), 'tp1', link, [offer(9000n)], NOW + HOUR);
+      await evaluateCardBand(ctx(NOW + 2 * HOUR), 'tp1', link, [offer(7000n, 's2')], NOW + 2 * HOUR);
+      await tick();
+      await enable(channel, NOW + 3 * HOUR);
+      await tick();
+      expect(out.sent).toHaveLength(0);
+      await evaluateCardBand(ctx(NOW + 4 * HOUR), 'tp1', link, [offer(9000n)], NOW + 4 * HOUR);
+      await evaluateCardBand(ctx(NOW + 5 * HOUR), 'tp1', link, [offer(7000n, 's3')], NOW + 5 * HOUR);
+      await tick();
+      await tick();
+      expect(out.sent).toHaveLength(1);
+      expect(await notificationDeliveriesRepo.pendingDeliveries(db.appDb, channel, 10)).toHaveLength(2);
+    },
+  );
+
   it('sends one message per ready channel, waits on an unready one, retries a failure', async () => {
     await evaluateCardBand(ctx(NOW), 'tp1', link, [offer(70_00n)], NOW);
     const webhook = new FakeChannel('webhook');
+    await enable('email', NOW - 1);
+    await enable('sms', NOW - 1);
     const email = new FakeChannel('email', { ready: false });
     const sms = new FakeChannel('sms', { fail: true });
 
@@ -177,7 +237,11 @@ describe('notifications (doc 17 §6)', () => {
     expect(email.sent).toHaveLength(0);
     const byChannel = new Map((await deliveries()).map((r) => [r.channel, r]));
     expect(byChannel.get('webhook')).toMatchObject({ state: 'sent', sentAt: NOW + 60_000 });
-    expect(byChannel.get('email')).toMatchObject({ state: 'pending', attempts: 0, lastError: 'bildirilmedi: email kapalı' });
+    expect(byChannel.get('email')).toMatchObject({
+      state: 'pending',
+      attempts: 0,
+      lastError: 'bildirilmedi: email kapalı',
+    });
     expect(byChannel.get('sms')).toMatchObject({ state: 'pending', attempts: 1, lastError: 'boom' });
 
     // A sent row is never sent again.
@@ -188,6 +252,7 @@ describe('notifications (doc 17 §6)', () => {
   it('a channel failing NOTIFY_MAX_ATTEMPTS times marks its rows failed', async () => {
     await evaluateCardBand(ctx(NOW), 'tp1', link, [offer(70_00n)], NOW);
     const sms = new FakeChannel('sms', { fail: true });
+    await enable('sms', NOW - 1);
     for (let i = 0; i < NOTIFY_MAX_ATTEMPTS + 2; i += 1) {
       await deliverNotifications(ctx(NOW + i * 60_000), { channels: [sms] });
     }
@@ -208,6 +273,9 @@ describe('notifications (doc 17 §6)', () => {
       },
       'audit-1',
     );
-    expect(await readNotificationRecipients(db.appDb)).toEqual({ email: ['a@x.com'], sms: ['+905321234567'] });
+    expect(await readNotificationRecipients(db.appDb)).toEqual({
+      email: ['a@x.com'],
+      sms: ['+905321234567'],
+    });
   });
 });

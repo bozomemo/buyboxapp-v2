@@ -13,6 +13,7 @@ import { configRepo, newId, notificationDeliveriesRepo } from '@buybox/db';
 import {
   NOTIFICATION_RECIPIENTS_SETTING_KEY,
   channelsFromConfiguration,
+  deliveryStart,
   parseNotificationRecipients,
   readNotificationRecipients,
 } from '@buybox/jobs';
@@ -31,8 +32,13 @@ async function getHandler() {
   return NextResponse.json({
     channels: channels.map((channel) => {
       const readiness = channel.readiness();
-      return { code: channel.code, ready: readiness.ready, reason: readiness.ready ? null : readiness.reason };
+      return {
+        code: channel.code,
+        ready: readiness.ready,
+        reason: readiness.ready ? null : readiness.reason,
+      };
     }),
+    starts: { email: await deliveryStart(appDb, 'email'), sms: await deliveryStart(appDb, 'sms') },
     recipients,
     counts,
   });
@@ -59,5 +65,35 @@ async function postHandler(request: Request, _context: unknown, auth: AuthContex
   return NextResponse.json({ ok: true, recipients: parsed });
 }
 
+async function toggle(request: Request, _context: unknown, auth: AuthContext) {
+  const body = await readJsonBody<{ channel?: unknown; enabled?: unknown }>(request);
+  const channel = body?.channel;
+  if (!body || (channel !== 'email' && channel !== 'sms') || typeof body.enabled !== 'boolean')
+    return invalidBody();
+  const db = getAppDb();
+  if (
+    body.enabled &&
+    !(await channelsFromConfiguration(db)).find((c) => c.code === channel)?.readiness().ready
+  )
+    return NextResponse.json({ error: 'Kanal hazır değil.' }, { status: 409 });
+  if (body.enabled) {
+    if ((await deliveryStart(db, channel)) !== null)
+      return NextResponse.json({ error: 'Gönderim zaten açık.' }, { status: 409 });
+    await notificationDeliveriesRepo.suppressBacklog(db, channel);
+  }
+  const now = Date.now();
+  await configRepo.setAppSetting(
+    db,
+    {
+      key: 'notifications.start.' + channel,
+      value: body.enabled ? String(now) : '0',
+      updatedAt: now,
+      updatedBy: auth.actor,
+    },
+    newId(),
+  );
+  return NextResponse.json({ start: body.enabled ? now : null });
+}
+export const PATCH = withPermission('settings.manage', toggle);
 export const GET = withPermission('view', getHandler);
 export const POST = withPermission('settings.manage', postHandler);

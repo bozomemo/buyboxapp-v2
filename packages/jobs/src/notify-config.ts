@@ -66,3 +66,11 @@ export async function readNotificationRecipients(appDb: AppDatabase): Promise<No
     return { email: [], sms: [] };
   }
 }
+
+export async function deliveryStart(db: AppDatabase, channel: 'email' | 'sms') {
+  const row = await configRepo.getAppSetting(db, 'notifications.start.' + channel);
+  const start = Number(row?.value);
+  return Number.isSafeInteger(start) && start > 0 && row?.value === String(start) && row.updatedAt === start
+    ? start
+    : null;
+}

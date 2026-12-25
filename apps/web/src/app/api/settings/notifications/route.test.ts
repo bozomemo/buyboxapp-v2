@@ -10,7 +10,7 @@ import path from 'node:path';
 import { createDb, runMigrations, type AppDatabase } from '@buybox/db';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { routeContext, signIn, withCookie } from '@/lib/server/auth/test-auth';
-import { GET, POST } from './route';
+import { GET, POST, PATCH } from './route';
 import { POST as TEST } from './test/route';
 
 let dir: string;
@@ -52,7 +52,9 @@ afterEach(() => {
 
 describe('/api/settings/notifications', () => {
   it('nothing configured: every channel says why, recipients empty', async () => {
-    const body = (await (await GET(request('http://x/api/settings/notifications'), routeContext())).json()) as {
+    const body = (await (
+      await GET(request('http://x/api/settings/notifications'), routeContext())
+    ).json()) as {
       channels: { code: string; ready: boolean; reason: string | null }[];
       recipients: unknown;
     };
@@ -64,6 +66,23 @@ describe('/api/settings/notifications', () => {
     expect(body.recipients).toEqual({ email: [], sms: [] });
   });
 
+  it('requires a separate start after configuring email, and supports pausing', async () => {
+    const url = 'http://x/api/settings/notifications';
+    const toggle = (enabled: boolean) =>
+      PATCH(request(url, { ...json({ enabled, channel: 'email' }), method: 'PATCH' }), routeContext());
+    const starts = async () => (await (await GET(request(url), routeContext())).json()).starts;
+    expect((await toggle(true)).status).toBe(409);
+    process.env.SMTP_HOST = 'smtp.invalid';
+    process.env.SMTP_FROM = 'test@example.invalid';
+    expect(
+      (await POST(request(url, json({ email: ['test@example.invalid'], sms: [] })), routeContext())).status,
+    ).toBe(200);
+    expect(await starts()).toEqual({ email: null, sms: null });
+    expect((await toggle(true)).status).toBe(200);
+    expect(await starts()).toEqual({ email: expect.any(Number), sms: null });
+    expect((await toggle(false)).status).toBe(200);
+    expect(await starts()).toEqual({ email: null, sms: null });
+  });
   it('a configured webhook reads as ready and the URL is never returned', async () => {
     process.env.ALERTS_WEBHOOK_URL = 'https://hooks.example.invalid/secret-token';
     const text = await (await GET(request('http://x/api/settings/notifications'), routeContext())).text();
@@ -77,27 +96,44 @@ describe('/api/settings/notifications', () => {
       routeContext(),
     );
     expect(saved.status).toBe(200);
-    const body = (await (await GET(request('http://x/api/settings/notifications'), routeContext())).json()) as {
+    const body = (await (
+      await GET(request('http://x/api/settings/notifications'), routeContext())
+    ).json()) as {
       recipients: unknown;
     };
     expect(body.recipients).toEqual({ email: ['a@x.com'], sms: ['+905321234567'] });
 
-    const refused = await POST(request('http://x/api/settings/notifications', json({ email: ['nope'] })), routeContext());
+    const refused = await POST(
+      request('http://x/api/settings/notifications', json({ email: ['nope'] })),
+      routeContext(),
+    );
     expect(refused.status).toBe(400);
     expect(((await refused.json()) as { error: string }).error).toContain('Geçersiz e-posta adresi: nope');
   });
 
-  it.each(['email', 'sms'])('blocks a test send when another session has changed %s recipients', async (channel) => {
-    const response = await TEST(
-      request('http://x/api/settings/notifications/test', json({ channel, expectedRecipients: ['old@example.org'] })),
-      routeContext(),
-    );
-    expect(response.status).toBe(409);
-    expect(await response.json()).toMatchObject({ ok: false, error: expect.stringContaining('alıcılar değişti') });
-  });
+  it.each(['email', 'sms'])(
+    'blocks a test send when another session has changed %s recipients',
+    async (channel) => {
+      const response = await TEST(
+        request(
+          'http://x/api/settings/notifications/test',
+          json({ channel, expectedRecipients: ['old@example.org'] }),
+        ),
+        routeContext(),
+      );
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({
+        ok: false,
+        error: expect.stringContaining('alıcılar değişti'),
+      });
+    },
+  );
 
   it('test send to an unconfigured channel is refused with the reason, not attempted', async () => {
-    const response = await TEST(request('http://x/api/settings/notifications/test', json({ channel: 'email' })), routeContext());
+    const response = await TEST(
+      request('http://x/api/settings/notifications/test', json({ channel: 'email' })),
+      routeContext(),
+    );
     expect(response.status).toBe(409);
     expect(((await response.json()) as { error: string }).error).toContain('e-posta sunucusu ayarlanmamış');
   });

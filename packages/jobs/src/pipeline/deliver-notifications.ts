@@ -19,11 +19,22 @@ import {
   smtpSettingsFromEnv,
   type NotificationChannel,
 } from '@buybox/adapters';
-import { bandViolationsRepo, eventsRepo, newId, notificationDeliveriesRepo, type AppDatabase } from '@buybox/db';
+import {
+  bandViolationsRepo,
+  eventsRepo,
+  newId,
+  notificationDeliveriesRepo,
+  type AppDatabase,
+} from '@buybox/db';
 import { createLogger } from '@buybox/shared';
 import { z } from 'zod';
 import type { JobContext, JobResult } from '../job.js';
-import { NOTIFY_MAX_ATTEMPTS, readNotificationRecipients, type NotificationRecipients } from '../notify-config.js';
+import {
+  deliveryStart,
+  NOTIFY_MAX_ATTEMPTS,
+  readNotificationRecipients,
+  type NotificationRecipients,
+} from '../notify-config.js';
 import { formatBandViolationMessage } from './band-notifications.js';
 
 export const DELIVER_NOTIFICATIONS_JOB = 'DeliverNotifications';
@@ -45,7 +56,7 @@ export async function channelsFromConfiguration(
   savedRecipients?: NotificationRecipients,
 ): Promise<NotificationChannel[]> {
   // The settings screen may have read a snapshot already to check for concurrent edits.
-  const recipients = savedRecipients ?? await readNotificationRecipients(appDb);
+  const recipients = savedRecipients ?? (await readNotificationRecipients(appDb));
   return [
     new WebhookChannel(env.ALERTS_WEBHOOK_URL?.trim() || undefined),
     new EmailChannel(smtpSettingsFromEnv(env), recipients.email),
@@ -69,7 +80,14 @@ export async function deliverNotifications(
   let itemsFailed = 0;
 
   for (const channel of channels) {
-    const pending = await notificationDeliveriesRepo.pendingDeliveries(ctx.appDb, channel.code, PENDING_BATCH);
+    const start = channel.code === 'webhook' ? undefined : await deliveryStart(ctx.appDb, channel.code);
+    if (start === null) continue;
+    const pending = await notificationDeliveriesRepo.pendingDeliveries(
+      ctx.appDb,
+      channel.code,
+      PENDING_BATCH,
+      start,
+    );
     if (pending.length === 0) continue;
     itemsTotal += pending.length;
     const ids = pending.map((row) => row.id);
@@ -80,10 +98,9 @@ export async function deliverNotifications(
       continue;
     }
 
-    const violations = await bandViolationsRepo.bandViolationsByIds(
-      ctx.appDb,
-      [...new Set(pending.filter((row) => row.subjectType === 'bandViolation').map((row) => row.subjectId))],
-    );
+    const violations = await bandViolationsRepo.bandViolationsByIds(ctx.appDb, [
+      ...new Set(pending.filter((row) => row.subjectType === 'bandViolation').map((row) => row.subjectId)),
+    ]);
     const known = new Set(violations.map((v) => v.id));
     // A violation deleted with its brand product (doc 17 §5.3) has nothing left to describe.
     const orphaned = pending.filter((row) => !known.has(row.subjectId)).map((row) => row.id);
@@ -95,6 +112,7 @@ export async function deliverNotifications(
     if (deliverable.length === 0) continue;
 
     const nowMs = ctx.clock.nowMs();
+    if (channel.code !== 'webhook' && start !== (await deliveryStart(ctx.appDb, channel.code))) continue;
     const result = await channel.send(formatBandViolationMessage(violations));
     if (result.ok) {
       await notificationDeliveriesRepo.markSent(ctx.appDb, deliverable, nowMs);

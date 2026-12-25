@@ -33,11 +33,11 @@ Kanalların açıklamaları:
 
 Webhook adresi, e-posta sunucusu veya SMS sağlayıcısı ayarlanmamışsa kurulumu yapan kişiye başvurun.
 
-Kanalda gönderim yapıldıysa altında sayılar görünür: **gönderildi**, **bekliyor**, **başarısız**, **sessiz dönemde** (6 saat kuralı nedeniyle gönderilmedi).
+Kanalda gönderim yapıldıysa altında sayılar görünür: **gönderildi**, **bekliyor**, **başarısız**, **gönderim dışı** (6 saat kuralı veya gönderim öncesi kayıtlar).
 
 **Test gönder** yalnızca seçilen kanaldan bir deneme mesajı gönderir. E-posta ve SMS testleri o kanaldaki tüm kayıtlı alıcılara gider. Listeyi değiştirdiyseniz önce kaydedin. Başka bir kullanıcı alıcıları değiştirdiyse ekranı yenileyip listeyi kontrol edin.
 
-Test gönderimi bekleyen bildirimleri göndermez. Kanal hazır olduğunda bildirim işi çalışırsa eski alarmlar da kayıtlı alıcılara gidebilir.
+Test gönderimi bekleyen bildirimleri göndermez. E-posta ve SMS ayrı ayrı kapalı başlar. Alıcıları kaydettikten sonra **Bundan sonra gönder** düğmesiyle yalnızca o andan sonra oluşan bildirimleri açarsınız. **Duraklat** ile durdurup yeniden başlattığınızda aradaki kayıtlar da gönderim dışında kalır. Webhook ayrı çalışır.
 
 ## Alıcılar
 
@@ -53,7 +53,7 @@ Listeyi düzenleyip **Kaydet**'e tıklayın. **Alıcılar kaydedildi.** mesajı 
 ## Sık sorulanlar
 
 **Test mesajı geldi ama gerçek ihlallerde bildirim gelmiyor.**
-Yalnızca yeni açılan ihlaller bildirilir. Aynı satıcı 6 saat içinde tekrar bandın dışına çıktıysa bildirim gönderilmez; sayılarda **sessiz dönemde** olarak görünür.
+Yalnızca yeni açılan ihlaller bildirilir. Aynı satıcı 6 saat içinde tekrar bandın dışına çıktıysa bildirim gönderilmez; sayılarda **gönderim dışı** olarak görünür.
 
 **E-posta kanalı "hazır" değil.**
 E-posta sunucusu ayarı bu ekrandan yapılmaz. Kurulumu yapan kişiye başvurun.

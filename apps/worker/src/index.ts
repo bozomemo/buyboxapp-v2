@@ -123,6 +123,7 @@ import {
   sweepTrackedProducts,
   EVALUATE_BRAND_FINDINGS_JOB,
   evaluateBrandFindings,
+  sendDailyReport,
   DELIVER_NOTIFICATIONS_JOB,
   deliverNotifications,
   submitPriceChanges,
@@ -844,6 +845,14 @@ export async function startWorker(options: StartWorkerOptions = {}): Promise<Wor
   let sellerMarketplaceCodes: readonly MarketplaceCode[] = [...adapters.keys()];
   let brandMarketplaceCodes: readonly MarketplaceCode[] = [...publicMarketplaces];
   const tickers: ReturnType<typeof setInterval>[] = [];
+  let reporting = false;
+  tickers.push(setInterval(async () => {
+    if (reporting) return;
+    reporting = true;
+    try { await sendDailyReport(appDb); }
+    catch { console.error('Buybox report failed'); }
+    finally { reporting = false; }
+  }, 60_000));
   // Boot-time catch-up fires (see file doc comment) are awaited below, before `startWorker`
   // returns, rather than left fire-and-forget like the interval-triggered ones — otherwise a
   // caller that shuts the worker down (and closes its `appDb`) immediately after boot can race
