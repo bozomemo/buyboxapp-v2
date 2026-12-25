@@ -5,8 +5,7 @@
 name: Release (Windows installer)
 
 on:
-  push:
-    tags: ['v*']
+  # Full installer only on demand. Signed application updates are released separately.
   workflow_dispatch:
     inputs:
       version:
