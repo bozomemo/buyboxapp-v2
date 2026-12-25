@@ -119,9 +119,11 @@ smoke test) move into it unchanged in substance.
    `update.json.sig` and only the newly built component zips. The release is marked latest, so
    `https://github.com/bozomemo/buybox-releases/releases/latest/download/update.json` resolves to
    it. `-NoPublish` stops before this step.
-7. **Full installer is optional** (`-FullInstaller`). Inno Setup packs the same extracted
-   components and is needed only for a new installation or the one-time migration (§8). A normal
-   release skips it, and with it the 221 s compression.
+7. **Default to signed updates only** (2026-12-25). Publish the manifest, signature and changed
+   archives. Never trigger or wait for the full Windows installer on a normal release or tag push.
+   Build it only on explicit user request or when the feature cannot be delivered through the
+   updater. Document any technical requirement in the release notes. Use `-FullInstaller` or the
+   manual Windows workflow for these exceptions. Keep the normal tests and package smoke check.
 
 ## 5. The app side
 

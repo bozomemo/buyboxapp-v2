@@ -6,6 +6,14 @@
 
 Geliştirme ortamı üretimden farklı olabilir. Teslim edilecek her davranış temiz bir Git commit’inden üretilebilmeli ve kurulu sistemin yapılandırmasıyla çalışmalıdır. Yalnızca bir geliştirme konteynerinde çalışan değişiklik yayınlanamaz. Ortam farkı giderilemiyorsa ilgili geliştirme paket dışında kalır ve nedeni sürüm kaydına yazılır. Mevcut kullanıcı işlevinin kaybı, güvenlik veya veri bütünlüğü riski yayını durdurur.
 
+## Yayın türü (25 Aralık 2026)
+
+**Varsayılan yayın yalnızca imzalı otomatik güncellemedir.** “Release çıkalım” talebi için `installer/release.ps1` çalıştırılır. GitHub'a `update.json`, `update.json.sig` ve yalnızca değişen bileşenlerin arşivleri yüklenir. Kaynak etiketi tam kurulum işi başlatmaz. Güncelleme için tam kurulum derlemesi beklenmez.
+
+**Tam Windows kurulum dosyası yalnızca kullanıcı açıkça isterse veya geliştirme teknik olarak zorunlu kılarsa hazırlanır.** Örneğin güncelleyicinin kuramadığı yeni bir Windows hizmeti gerekiyorsa bu gerekçe sürüm notlarına yazılır. Bu iki durumda `-FullInstaller`, `installer/build-package.ps1` veya GitHub Actions üzerinden manuel çalıştırma kullanılabilir. Rutin ekran, rapor ve iş kuralı değişiklikleri bu gerekçeyi oluşturmaz.
+
+Her iki yayın türünde de testler, Windows uyumluluk denetimi ve paketli uygulamanın sağlık kontrolü zorunludur. Yayını hazırlamak canlı ortama kurulum yetkisi vermez.
+
 ## Hedef ve farklar
 
 | Konu | Üretimde doğrulanacak davranış |

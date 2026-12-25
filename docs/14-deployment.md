@@ -678,7 +678,10 @@ Files under `installer\`:
 | `vendor\alloy-installer-windows-amd64.exe` | Vendored for the same reason, plus its size. **Optional**: a build without it warns and produces a working package with no remote monitoring |
 | `README-build.md` | How to produce a package locally, and what to test on a clean VM |
 
-`.github/workflows/release-windows.yml` runs the same script on a `windows-latest` runner.
+`.github/workflows/release-windows.yml` runs on `windows-latest` by manual dispatch only. A tag
+must not trigger it. Publish only signed updates by default. Build the full installer only on
+explicit user request or when the feature requires a setup step the updater cannot perform.
+Record that requirement in the release notes. See the [release policy](superpowers/specs/2026-12-13-production-compatibility.md).
 
 ### 8.1 The package must contain no developer state
 

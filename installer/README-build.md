@@ -26,6 +26,11 @@ build day.
 
 ## Building
 
+**Default to the signed update.** Do not run the full installer or wait for a Windows installer
+workflow on a normal release. Use the full installer only if explicitly requested or technically
+required by the change. Document the technical reason in the release notes. The GitHub workflow
+is manual only. See the [release policy](../docs/superpowers/specs/2026-12-13-production-compatibility.md).
+
 The build is `installer\release.ps1` (spec `docs/superpowers/specs/2026-11-04-auto-update-design.md`
 §4). It builds **outside the repository** — `C:\BuyBoxBuild` by default, `BUYBOX_BUILD_ROOT` to
 move it — from a clean `git worktree` of a commit. The repository lives under OneDrive, and the
