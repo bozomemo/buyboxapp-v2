@@ -15,10 +15,12 @@ routes:
 ## Tabloyu kullanma
 
 - Ürün adı veya barkod yazdığınızda sonuçlar otomatik güncellenir. Örneğin “buyuk” araması “Büyük” ifadesini de bulur.
-- **Buybox sapması** güncel fiyatın seçili dönemdeki ortalama fiyata göre yüzde farkıdır. Çizgi, hesaplama için yeterli veri olmadığını gösterir. Fiyat ve sapma sıralamasında en düşük güncel fiyatlı kart esas alınır.
-- Sütun adına basarak artan veya azalan sırayı seçin. Üçüncü tıklama sıralamayı kaldırır. Başlıktaki filtre simgesinden veya sağdaki **Filtreler** panelinden koşul belirleyin.
+- **Buybox sapması** güncel fiyatın seçili dönemdeki ortalama fiyata göre yüzde farkıdır. Çizgi, hesaplama için yeterli veri olmadığını gösterir.
+- İki pazaryerini gösteren sütunlarda başlığa basın. Trendyol, Hepsiburada, en düşük veya en yüksek değeri seçin. Vurgulanan hücre sıralamayı belirler. Ok ile yönü değiştirin. Seçilen pazaryerinde değeri olmayan ürünler sonda kalır. Başlıktaki filtre simgesinden veya sağdaki **Filtreler** panelinden koşul belirleyin.
 - **Kolonlar** panelinde sütunları seçin ve oklarla sıralayın. Başlığı sürükleyerek sütunu taşıyabilir, kenarını sürükleyerek genişliğini ayarlayabilirsiniz. Üç nokta menüsünden sütunu sabitleyebilirsiniz. Düzen bu tarayıcıda saklanır.
-- **Sayfayı indir** görünen sayfayı, **Seçilenleri indir** işaretlediğiniz ürünleri Excel ile açılabilen CSV dosyasına aktarır. Her pazaryeri kartı ayrı satırda yer alır. Sayfa veya filtre değiştiğinde seçim temizlenir.
+- **Sayfayı indir** görünen sayfayı, **Seçilenleri indir** işaretlediğiniz ürünleri Excel ile açılabilen CSV dosyasına aktarır. Sayfa veya filtre değiştiğinde seçim temizlenir.
+- **Tümünü Excel’e aktar** mevcut filtrelere uyan tüm sayfalardaki ürünleri ve görünür sütunları aktarır. Dosyada her ürün tek satırda yer alır. Her pazaryeri ve aynı pazaryerindeki ek kartlar ayrı sütunlarda gösterilir. 5.000 ürünü aşan sonuçları önce filtreleyin.
+- **Tahmini kâr** sütununda yeşil tutar kârı, kırmızı tutar zararı gösterir. Yanındaki yüzde kâr oranıdır.
 
 ## Kart ayrıntıları
 

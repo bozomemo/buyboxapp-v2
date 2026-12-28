@@ -15,8 +15,16 @@ Sayılar **tekliflerden** gelir: bir satıcının ürünü kaç kez listelediği
 ## Filtreler
 
 - **Kapsam**: **Tüm markalar**, bir grubun tamamı (**… — tümü**) ya da tek bir marka. **Politika** sütunu yalnızca tek bir marka seçildiğinde dolar, çünkü yetkili/yasaklı kararı markaya özeldir.
-- **Dönem**: **Son 7 gün**, **Son 30 gün** ya da **Son 90 gün**.
+- **Dönem** alanında başlangıç ve bitiş tarihlerini seçin.
 - **Pazaryeri**: **Tümü**, **Trendyol** ya da **Hepsiburada**.
+
+## Mağazaları karşılaştırma
+
+Aynı firmaya ait Trendyol ve Hepsiburada mağazaları birlikte gösterilir. **Satıcı adı** mağazayı, **Cari adı** firmanın ticari unvanını gösterir. **Eşleşmeyenler** filtresinde biri Trendyol’dan, diğeri Hepsiburada’dan iki mağaza seçip **Satıcı eşleştir** düğmesine basabilirsiniz.
+
+Çift satırlı bir sütunun başlığından bir pazaryeri, en düşük veya en yüksek değeri seçin. Vurgulu hücre sıralamayı belirler. **TY** Trendyol’u, **HB** Hepsiburada’yı gösterir. Tarih sütunlarında en eski veya en yeni tarihi seçebilirsiniz. Fiyat aralığında bir pazaryeri seçerseniz o mağazanın alt fiyatı kullanılır.
+
+Listenizde bulunmayan mağazaları bulmak için [Satıcı Araştırması](/rehber/seller-research) ekranını açın.
 
 ## Özet kutuları
 
@@ -102,7 +110,7 @@ Yetkili ve yasaklı kararları markaya özeldir. **Kapsam**'tan tek bir marka se
 Hayır. Piyasa sapması yalnızca bakılacak yeri gösterir. İhlal olup olmadığı satıcının yetkili olup olmadığına ve sizin kurallarınıza bağlıdır; bkz. [Denetim Bulguları](/rehber/findings).
 
 **Bütün satıcıların kimliğini tek tuşla çözebilir miyim?**
-Hayır. Kimlik yalnızca seçtiğiniz satıcılar için çözülür; her satıcı pazaryerine gerçek bir istek demektir. Başlıktaki kutuyla bir sayfadaki satıcıları seçip **Seçilenlerin kimliğini çöz**'e basabilirsiniz.
+Başlıktaki kutuyla bir sayfadaki satıcıları seçip **Seçilenlerin kimliğini çöz** düğmesine basın. Güncel teklifi doğrulanamayan satıcılar için yeni kimlik sorgusu başlatılmaz.
 
 **Kimlik dosyasında bazı satıcılar yok.**
 Dosya yalnızca kimliği çözülmüş satıcıları içerir. Eksik satıcıları seçip **Seçilenlerin kimliğini çöz**'e basın; iş bitince dosyayı yeniden indirin.
