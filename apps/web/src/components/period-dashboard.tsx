@@ -11,11 +11,11 @@ import { marketName, shortDate } from './brand-overview/details';
 import css from './brand-overview/overview.module.css';
 
 type ResponseState = { key: string; data: Overview };
-function params(range: DateRange, brand: string, market: string, all: boolean) {
+function params(range: DateRange, brand: string, market: string, scope: string) {
   const p = new URLSearchParams(range);
   if (brand) p.set('brand', brand);
   if (market) p.set('market', market);
-  if (all) p.set('scope', 'all');
+  if (scope === 'all' || scope === 'linked') p.set('scope', scope);
   return p.toString();
 }
 export function PeriodDashboard() {
@@ -25,8 +25,9 @@ export function PeriodDashboard() {
   const range = isRange(from, to) ? { from, to } : recentMonth();
   const brand = url.get('brand') ?? '',
     market = url.get('market') ?? '';
-  const all = url.get('scope') === 'all';
-  const query = params(range, brand, market, all);
+  const scope = url.get('scope') ?? 'listed';
+  const all = scope === 'all';
+  const query = params(range, brand, market, scope);
   const [reply, setReply] = useState<ResponseState>();
   const [failure, setFailure] = useState('');
   const [version, refresh] = useState(0);
@@ -47,9 +48,9 @@ export function PeriodDashboard() {
       });
     return () => cancel.abort();
   }, [query, version]);
-  function apply(r: DateRange, b: string, m: string, includeAll = all) {
+  function apply(r: DateRange, b: string, m: string, nextScope = scope) {
     setFailure('');
-    window.history.pushState(null, '', '/?' + params(r, b, m, includeAll));
+    window.history.pushState(null, '', '/?' + params(r, b, m, nextScope));
     window.scrollTo(0, 0);
   }
   const current = range.to >= turkeyDate(Date.now());
@@ -71,11 +72,12 @@ export function PeriodDashboard() {
         <div className={css.filters}>
           <select
             aria-label="Ürün kapsamı"
-            title="İlanlarım, bir ürüne bağlı veya favori kartları kapsar. Her iki seçimde de yalnız takibi açık kartlar hesaplanır."
-            value={all ? 'all' : 'listed'}
-            onChange={(e) => apply(range, brand, market, e.target.value === 'all')}
+            title="İlanlarım, bir ürüne bağlı veya favori kartları kapsar. Her seçimde yalnız takibi açık kartlar hesaplanır."
+            value={scope}
+            onChange={(e) => apply(range, brand, market, e.target.value)}
           >
             <option value="listed">İlanlarım</option>
+            <option value="linked">Sadece eşleşmiş kartlar</option>
             <option value="all">Tüm takip edilen ürünler</option>
           </select>
           <select aria-label="Marka" value={brand} onChange={(e) => apply(range, e.target.value, market)}>
@@ -125,14 +127,16 @@ export function PeriodDashboard() {
           <p>
             {all
               ? 'Bu seçim için takibi açık ürün kartı yok.'
-              : 'Bu seçimde takibi açık, eşleşmiş veya favori kart yok.'}
+              : scope === 'linked'
+                ? 'Bu seçimde takibi açık, eşleşmiş kart yok.'
+                : 'Bu seçimde takibi açık, eşleşmiş veya favori kart yok.'}
           </p>
           {!all && (
-            <button className={css.link} onClick={() => apply(range, brand, market, true)}>
+            <button className={css.link} onClick={() => apply(range, brand, market, 'all')}>
               Tüm takip edilen ürünleri göster
             </button>
           )}
-          <button className={css.link} onClick={() => apply(recentMonth(), '', '', false)}>
+          <button className={css.link} onClick={() => apply(recentMonth(), '', '', 'listed')}>
             Filtreleri temizle
           </button>
         </div>

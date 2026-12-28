@@ -13,6 +13,7 @@ export const GET = withPermission('view', async (request: Request) => {
   const report = await sellerPeriod(
     { from, to },
     {
+      linked: p.get('scope') === 'linked',
       all: p.get('scope') === 'all',
       brand: p.get('brand') || undefined,
       market: p.get('market') || undefined,

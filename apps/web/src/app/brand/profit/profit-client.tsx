@@ -11,6 +11,7 @@
 import { Help } from '@/components/field-help';
 import { NativeTable } from '@/components/native-table/native-table';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {DefaultTolerance} from './default-tolerance';
 import { Trash2 } from '@/components/icon';
 import { STICKY_HEAD, TableFrame } from '@/components/table';
 import {
@@ -204,9 +205,10 @@ export function ProfitSettingsClient() {
       <PageHeader
         title="Kâr Ayarları"
         breadcrumb={[{ label: 'Marka Denetimi' }, { label: 'Kâr Ayarları' }]}
-        help="Bu maliyetler İlanlar ekranında satıcının tahmini kârını hesaplamak için kullanılır. Fiyatlar ve alarm sınırları değişmez."
+        help="Bu maliyetler İlanlar ekranında satıcının tahmini kârını hesaplamak için kullanılır. PSF toleransı, ürün için özel bir oran yoksa uygulanır."
       />
 
+      <DefaultTolerance/>
       <Section id="profit-costs" title="Sabit bedel ve desi tablosu" card>
         <div className="max-w-[760px] space-y-4">
           {!saved && (

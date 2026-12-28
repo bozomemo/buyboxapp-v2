@@ -6,7 +6,17 @@ import { readFilters, matches } from '@/app/brand/listings/column-values';
 import { NativeListings } from './native-listings';
 import { layout, restore as readLayout, move } from '@/components/native-table/model';
 const restore = (raw: string | null) => readLayout(raw, defaults());
-import { defaults, exportRows, readSort, comparator, storage } from './columns';
+import {
+  defaults,
+  exportRows,
+  readSort,
+  comparator,
+  storage,
+  sortSource,
+  type Sort,
+  type Lane,
+  type Basis,
+} from './columns';
 
 const { query, replace } = vi.hoisted(() => ({ query: vi.fn(), replace: vi.fn() }));
 vi.mock('@buybox/db', () => ({
@@ -35,6 +45,8 @@ const row: ListingRow = {
   category: 'Kedi',
   brand: 'Acana',
   unitPrice: '—',
+  unitPriceKurus: null,
+  referencePriceKurus: '10000',
   referencePrice: '₺100,00',
   lanes: [
     {
@@ -59,7 +71,7 @@ const row: ListingRow = {
     },
   ],
 };
-function example(product = row) {
+function example(product = row, sort: Sort | null = null) {
   return render(
     <NativeListings
       rows={[product]}
@@ -73,7 +85,7 @@ function example(product = row) {
       days={30}
       explicit={false}
       initialPanel={null}
-      sort={null}
+      sort={sort}
     />,
   );
 }
@@ -160,9 +172,10 @@ it('orders every matched product before applying a page, with missing values las
   const high = { ...row, referencePrice: '₺1.000,00' };
   expect([high, row].sort(comparator({ id: 'stock', direction: 'asc' }))[0]).toBe(row);
 });
-it('exports visible data once per marketplace and quotes unsafe spreadsheet cells', () => {
+it('exports one row per product with separate marketplace columns and quotes unsafe cells', () => {
   const file = exportRows([{ ...row, name: '=3+1' }], defaults(), ';');
-  expect(file.split('\r\n')).toHaveLength(3);
+  expect(file.split('\r\n')).toHaveLength(2);
+  expect(file).toContain('"Ürün adı";"Barkod";"Kategori";"Marka";"Birim fiyat";"PSF";"Stok"');
   expect(file).toContain('Hepsiburada');
   expect(file).toContain('Trendyol');
   expect(file).toContain("'=3+1");
@@ -209,4 +222,259 @@ it('skips the unlinked marketplace placeholder and allows cancelling without sav
   expect(picker.getByRole('checkbox', { name: /SKU/, checked: true })).toBeTruthy();
   fireEvent.click(picker.getByText('Vazgeç'));
   expect(post).not.toHaveBeenCalled();
+});
+
+function pricedLane(
+  market: 'Hepsiburada' | 'Trendyol',
+  profit: number | null,
+  price: number,
+  primary = true,
+): Lane {
+  const marketplaceCode = market === 'Hepsiburada' ? 'hepsiburada' : 'trendyol';
+  const id = marketplaceCode + (primary ? '1' : '2');
+  return {
+    ...row.lanes[0]!,
+    id,
+    market,
+    trackedId: id,
+    price: String(price),
+    detail: {
+      id,
+      marketplaceCode,
+      productRef: id,
+      productUrl: null,
+      label: 'Mama',
+      isActive: true,
+      isFavourite: false,
+      lastScrapedAt: 1,
+      sellerCount: 2,
+      buyboxSeller: 'Shop',
+      buyboxPrice: String(price),
+      buyboxPriceSource: 'price',
+      unitPrice: String(price),
+      brandProduct: { id: 'stock', name: 'Mama', unitMultiplier: 1, isPrimary: primary },
+      referencePrice: null,
+      minPrice: null,
+      upperBound: null,
+      upperBoundIsReferencePrice: false,
+      cardUpperBound: null,
+      cardMinPrice: null,
+      bandStatus: 'unknown',
+      openViolation: null,
+      profitMissing: null,
+      profit:
+        profit === null
+          ? null
+          : {
+              commissionRate: 10,
+              commissionSource: 'default',
+              commission: '0',
+              cargo: '0',
+              operation: '0',
+              fixedSaleFee: '0',
+              cost: '0',
+              profit: String(profit),
+              profitPct: -profit,
+              breakEvenPrice: null,
+            },
+    },
+  };
+}
+function listing(id: string, hb: number | null, ty: number | null): ListingRow {
+  return { ...row, id, lanes: [pricedLane('Hepsiburada', hb, 20000), pricedLane('Trendyol', ty, 10000)] };
+}
+
+const scenarios: [Basis, string[], string][] = [
+  ['hepsiburada', ['b', 'a', 'd', 'c'], 'Hepsiburada'],
+  ['trendyol', ['a', 'c', 'b', 'd'], 'Trendyol'],
+  ['min', ['a', 'b', 'c', 'd'], 'Trendyol'],
+  ['max', ['c', 'a', 'b', 'd'], 'Hepsiburada'],
+];
+it.each(scenarios)(
+  'sorts profit by %s across pages, retaining missing values at the end',
+  async (basis, ids, market) => {
+    const input = [
+      listing('d', null, null),
+      listing('a', 400, -300),
+      listing('b', -100, 600),
+      listing('c', null, 0),
+    ];
+    const sort: Sort = { id: 'profit', direction: 'asc', basis };
+    expect(readSort('profit.asc.' + basis)).toEqual(sort);
+    expect([...input].sort(comparator(sort)).map((r) => r.id)).toEqual(ids);
+    expect(sortSource(input[1]!, sort)?.lane.market).toBe(market);
+    expect(sortSource(input[0]!, sort)).toBeUndefined();
+    const reversed = { ...sort, direction: 'desc' as const };
+    const known = ids.filter((id) =>
+      sortSource(
+        input.find((r) => r.id === id)!,
+        sort,
+      ),
+    );
+    expect([...input].sort(comparator(reversed)).map((r) => r.id)).toEqual([
+      ...known.reverse(),
+      ...ids.slice(known.length),
+    ]);
+    query.mockImplementation(async (_db, options: { offset: number; limit: number }) => ({
+      rows: input.slice(options.offset, options.offset + options.limit),
+      total: input.length,
+    }));
+    const page = await queryListings({ page: '2', q: 'mama' }, 1, comparator(sort));
+    expect(page.rows.map((r) => r.id)).toEqual([ids[1]]);
+    expect(page.total).toBe(4);
+  },
+);
+
+it('compares the requested field, selects the primary card and does not borrow a missing marketplace', () => {
+  const hb = pricedLane('Hepsiburada', 150, 900, true);
+  const other = pricedLane('Hepsiburada', 350, 1200, false);
+  const ty = pricedLane('Trendyol', 80, 1500);
+  const product = { ...row, lanes: [other, hb, ty] };
+  const sort: Sort = { id: 'profit', basis: 'hepsiburada', direction: 'asc' };
+  expect(sortSource(product, sort)?.lane).toBe(hb);
+  expect(sortSource(product, { ...sort, basis: 'max' })?.lane).toBe(other);
+  expect(sortSource(product, { ...sort, basis: 'min' })?.lane).toBe(ty);
+  expect(sortSource(product, { ...sort, id: 'price', basis: 'min' })?.lane).toBe(hb);
+  expect(sortSource(product, { ...sort, id: 'commission', basis: 'max' })?.lane).toBe(other);
+  expect(sortSource({ ...row, unlinked: true, lanes: [ty] }, sort)).toBeUndefined();
+  expect(readSort('price.asc')).toEqual({ id: 'price', direction: 'asc' });
+  for (const raw of [
+    'profit.asc.bad',
+    'profit.asc.max.extra',
+    'actions.asc.min',
+    'name.desc.min',
+    'price.asc.constructor',
+  ])
+    expect(readSort(raw)).toBeNull();
+});
+
+it('selects a basis in the header, preserves URL filters, changes direction and clears the order', () => {
+  const original = location.href;
+  try {
+    window.history.replaceState(
+      null,
+      '',
+      '/brand/listings?page=3&size=15&panel=filters&from=2026-12-01&filters=kept',
+    );
+    const product = listing('sample', 300, 500);
+    localStorage.setItem(storage, JSON.stringify([{ id: 'profit', visible: true }]));
+    const initial = example(product);
+    const trigger = screen.getByRole('button', { name: 'Tahmini kâr sırala' });
+    fireEvent.click(trigger);
+    const menu = within(screen.getByRole('dialog', { name: 'Tahmini kâr sıralama ölçütü' }));
+    expect(menu.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Hepsiburada',
+      'Trendyol',
+      'En düşük kâr',
+      'En yüksek kâr',
+    ]);
+    fireEvent.click(menu.getByRole('button', { name: 'En yüksek kâr' }));
+    const url = new URL(replace.mock.calls.at(-1)![0], location.origin);
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      size: '15',
+      panel: 'filters',
+      from: '2026-12-01',
+      filters: 'kept',
+      sort: 'profit.desc.max',
+    });
+    initial.unmount();
+    const { container } = example(product, readSort(url.searchParams.get('sort')!));
+    const marked = container.querySelectorAll('td[data-sort-source="true"]');
+    expect(marked).toHaveLength(1);
+    expect(marked[0]?.getAttribute('data-id')).toBe('profit');
+    expect(marked[0]?.closest('tr')?.rowIndex).toBe(2);
+    expect(screen.getByRole('columnheader', { name: 'Tahmini kâr' }).getAttribute('aria-sort')).toBe(
+      'descending',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Tahmini kâr artan sırala' }));
+    expect(replace.mock.calls.at(-1)?.[0]).toContain('sort=profit.asc.max');
+    const active = screen.getByRole('button', { name: 'Tahmini kâr sırala' });
+    fireEvent.click(active);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(document.activeElement).toBe(active);
+    fireEvent.click(active);
+    fireEvent.click(screen.getByRole('button', { name: 'Sıralamayı kaldır' }));
+    expect(replace.mock.calls.at(-1)?.[0]).not.toContain('sort=');
+  } finally {
+    window.history.replaceState(null, '', original);
+  }
+});
+
+it('ignores a delayed scroll event after opening, then closes when the table actually moves', () => {
+  example();
+  const scroller = screen.getByRole('region', { name: 'İlanlar tablosu' });
+  scroller.scrollLeft = 100;
+  fireEvent.click(screen.getByRole('button', { name: 'Pazaryeri fiyatı sırala' }));
+  fireEvent.scroll(scroller);
+  expect(screen.getByRole('dialog', { name: 'Pazaryeri fiyatı sıralama ölçütü' })).toBeTruthy();
+  scroller.scrollLeft = 200;
+  fireEvent.scroll(scroller);
+  expect(screen.queryByRole('dialog', { name: 'Pazaryeri fiyatı sıralama ölçütü' })).toBeNull();
+});
+
+it('shows profit and margin in the same tone and leaves zero or missing data neutral', () => {
+  localStorage.setItem(storage, JSON.stringify([{ id: 'profit', visible: true }]));
+  const { container } = example(listing('p', -325, 500));
+  const signs = () =>
+    Array.from(document.querySelectorAll('[data-id="profit"] [data-sign]')).map((e) =>
+      e.getAttribute('data-sign'),
+    );
+  expect(signs()).toEqual(['-1', '1']);
+  expect(container.querySelector('[data-id="profit"] [data-sign="1"] strong')?.textContent).toContain('+');
+  cleanup();
+  example(listing('empty', 0, null));
+  expect(signs()).toEqual(['0']);
+});
+
+it('downloads all batches in screen order with independent typed Excel columns, including extra cards', async () => {
+  const { downloadListings } = await import('@/app/api/brand/listings/listing-workbook');
+  const { default: ExcelJS } = await import('exceljs');
+  const first = listing('first', -1234, 1800);
+  first.lanes.push(pricedLane('Hepsiburada', 222, 10000, false));
+  const rows = [
+    ...Array.from({ length: 30 }, (_, i) => listing(String(i), 100, 50)),
+    { ...first, name: '=Mama' },
+    { ...row, name: 'Farklı' },
+  ];
+  query.mockImplementation((_db, { offset, limit }) => ({
+    rows: rows.slice(offset, offset + limit),
+    total: rows.length,
+  }));
+  const params = new URLSearchParams({
+    columns: 'name,category,stock,price,profit',
+    sort: 'profit.asc.hepsiburada',
+    q: 'mama',
+    page: '2',
+  });
+  const response = await downloadListings(params, 5000);
+  expect(response.status).toBe(200);
+  expect(response.headers.get('content-disposition')).toContain('.xlsx');
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(
+    Buffer.from(await response.arrayBuffer()) as unknown as Parameters<typeof book.xlsx.load>[0],
+  );
+  const sheet = book.worksheets[0]!;
+  const heads = sheet.getRow(1).values as string[];
+  const cell = (label: string, r = 2) => sheet.getCell(r, heads.indexOf(label));
+  expect(sheet.rowCount).toBe(32);
+  expect(sheet.hasMerges).toBe(false);
+  expect(sheet.autoFilter).toBeTruthy();
+  expect(sheet.views[0]?.state).toBe('frozen');
+  expect(cell('Barkod').value).toBe('012345');
+  expect(cell('Ürün adı').value).toBe('=Mama');
+  expect(cell('Ürün adı').formula).toBeUndefined();
+  expect(cell('PSF').value).toBe(100);
+  expect(cell('Stok').value).toBe(7);
+  expect(cell('Hepsiburada · Fiyat').value).toBe(200);
+  expect(cell('Trendyol · Fiyat').value).toBe(100);
+  expect(cell('Hepsiburada · Tahmini kâr').value).toBe(-12.34);
+  expect(cell('Hepsiburada 2 · Tahmini kâr').value).toBe(2.22);
+  expect(cell('Hepsiburada 2 · Tahmini kâr', 3).value).toBeNull();
+  expect(cell('Trendyol · Tahmini kâr').value).toBe(18);
+  expect(cell('Trendyol · Kâr oranı').numFmt).toContain('%');
+  expect(cell('Hepsiburada · Tahmini kâr').font.color?.argb).toBe('FFB42318');
+  expect(cell('Trendyol · Tahmini kâr').font.color?.argb).toBe('FF067647');
+  expect(heads).not.toContain('Trendyol · Komisyon');
+  expect((await downloadListings(params, 10)).status).toBe(413);
+  expect((await downloadListings(new URLSearchParams('columns=image,actions'), 5000)).status).toBe(400);
 });

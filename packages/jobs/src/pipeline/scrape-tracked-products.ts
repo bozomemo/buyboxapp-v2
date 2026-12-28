@@ -1,4 +1,4 @@
-import { queueNewSellerIdentities } from './discover-seller-identities.js';
+import { queueNewSellerIdentities, returningSellers } from './discover-seller-identities.js';
 /**
  * Reading tracked products (doc 06 §12.2, customer feedback 2026-08-25) — marketplace products
  * we do **not** sell, watched for price and rank only.
@@ -153,6 +153,7 @@ export interface ScrapeTrackedProductsOptions {
    * and each product's writes happen when that product finishes.
    */
   readonly concurrency?: number;
+  readonly automatic?: boolean;
 }
 
 export async function scrapeTrackedProducts(
@@ -201,11 +202,28 @@ export async function scrapeTrackedProducts(
      */
     const nowMs = ctx.clock.nowMs();
 
+    if (
+      options.automatic &&
+      trackedProductsRepo.scanCadence(product, links.has(product.id)).frequency === 'daily' &&
+      !(await trackedProductsRepo.claimDailyCard(ctx.appDb, product.id, nowMs))
+    )
+      return;
+
     try {
       const snapshot = await source.fetchProductOffers({
         url: product.productUrl,
         contentId: product.productRef,
       });
+      const discover =
+        process.env.BRAND_PUBLIC_PROFILES === '1' && ctx.sellerIdentitySources?.has(marketplaceCode);
+      const liveRefs = new Set(
+        snapshot.offers.flatMap((o) => (o.sellerRef && o.offeredStock !== 0 ? [o.sellerRef] : [])),
+      );
+      const returning = discover
+        ? await returningSellers(ctx.appDb, marketplaceCode, [...liveRefs]).catch(
+            () => new Map<string, number | null>(),
+          )
+        : undefined;
       const { changed } = await trackedProductsRepo.recordTrackedProductLook(ctx.appDb, {
         trackedProductId: product.id,
         observedAt: nowMs,
@@ -324,14 +342,31 @@ export async function scrapeTrackedProducts(
               ],
         );
       await competitorSellersRepo.recordSeenSellers(ctx.appDb,seenSellers);
-      if (process.env.BRAND_PUBLIC_PROFILES==='1' && ctx.sellerIdentitySources?.has(marketplaceCode)) {
-        try { await queueNewSellerIdentities(ctx.appDb,seenSellers,nowMs); }
-        catch (error) {
-          await eventsRepo.logEvent(ctx.appDb, {
-            id:newId(),at:nowMs,level:'warn',marketplaceCode,listingId:null,jobRunId:ctx.correlationId,
-            code:'SellerIdentityDiscoveryFailed',message:'Yeni satıcı kontrolü sıraya alınamadı.',
-            context:JSON.stringify({trackedProductId:product.id,error: error instanceof Error ? error.name : 'unknown'})
-          }).catch(()=>{});
+      if (discover) {
+        try {
+          await queueNewSellerIdentities(
+            ctx.appDb,
+            seenSellers.filter((s) => liveRefs.has(s.sellerRef)),
+            nowMs,
+            returning,
+          );
+        } catch (error) {
+          await eventsRepo
+            .logEvent(ctx.appDb, {
+              id: newId(),
+              at: nowMs,
+              level: 'warn',
+              marketplaceCode,
+              listingId: null,
+              jobRunId: ctx.correlationId,
+              code: 'SellerIdentityDiscoveryFailed',
+              message: 'Yeni satıcı kontrolü sıraya alınamadı.',
+              context: JSON.stringify({
+                trackedProductId: product.id,
+                error: error instanceof Error ? error.name : 'unknown',
+              }),
+            })
+            .catch(() => {});
         }
       }
 

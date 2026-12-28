@@ -218,6 +218,13 @@
       "when": 1795156377843,
       "tag": "0030_brand_wave1",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "5",
+      "when": 1798500000000,
+      "tag": "0031_offer_activity",
+      "breakpoints": true
     }
   ]
 }

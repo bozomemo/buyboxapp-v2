@@ -129,6 +129,7 @@ export async function scrapeBrandSellers(ctx: JobContext): Promise<JobResult> {
     if (page.length === 0) break;
 
     const result = await scrapeTrackedProducts(ctx, marketplaceCode, source, {
+      automatic: true,
       ids: page.map((product) => product.id),
       // One counter across every chunk, for the reason the two halves of `ScrapeCompetitors`
       // share one: a per-chunk counter restarting at zero leaves the Jobs screen's bar jumping

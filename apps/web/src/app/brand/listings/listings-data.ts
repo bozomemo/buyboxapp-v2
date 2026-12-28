@@ -77,6 +77,8 @@ export async function productRow(product: Product, since: number, until: number)
     image: undefined as string | undefined,
     brand,
     category,
+    unitPriceKurus: product.unitPrice?.toString() ?? null,
+    referencePriceKurus: product.referencePrice.toString() as string | null,
     unitPrice: product.unitPrice == null ? '—' : formatMoney(product.unitPrice),
     referencePrice: formatMoney(product.referencePrice),
     lanes: lanes.map(({ channel, line }) => {
@@ -116,6 +118,8 @@ export async function favouriteRows(
         image: undefined,
         brand: card.brandName || undefined,
         category: card.categoryName || undefined,
+        unitPriceKurus: null,
+        referencePriceKurus: null,
         unitPrice: '—',
         referencePrice: '—',
         lanes: [

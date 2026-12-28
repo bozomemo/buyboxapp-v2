@@ -162,6 +162,7 @@ export async function resolveSellerIdentity(ctx: JobContext): Promise<JobResult>
   const ok = await resolveOneSeller(ctx, source, marketplaceCode, payload.sellerRef, payload, (done, total, item) =>
     ctx.reportProgress({ done, total, currentItem: item }),
   );
+  if (ok === null) return { itemsTotal: 0, itemsOk: 0, itemsFailed: 0 };
   return { itemsTotal: 1, itemsOk: ok ? 1 : 0, itemsFailed: ok ? 0 : 1 };
 }
 
@@ -170,7 +171,7 @@ export async function resolveSellerIdentity(ctx: JobContext): Promise<JobResult>
  * `ResolveSellerIdentity` (one button) and `ResolveSellerIdentities` (a selection, 2026-11-25),
  * so a seller resolved in bulk is resolved exactly as one resolved by hand.
  *
- * `true` when an identity was stored. Every failure is recorded as an event and answered
+ * `null` skips a storefront with no confirmed live target. `true` when an identity was stored. Every failure is recorded as an event and answered
  * `false`; nothing here throws for a seller that cannot be resolved.
  */
 export async function resolveOneSeller(
@@ -180,7 +181,7 @@ export async function resolveOneSeller(
   sellerRef: string,
   limits: { readonly lookbackDays: number; readonly maxCandidates: number },
   onCandidate?: (done: number, total: number, currentItem: string | null) => void,
-): Promise<boolean> {
+): Promise<boolean | null> {
   const payload = { sellerRef, ...limits };
   const seller = await competitorSellersRepo.getCompetitorSeller(
     ctx.appDb,
@@ -204,16 +205,10 @@ export async function resolveOneSeller(
     { marketplaceCode, sellerRef: payload.sellerRef },
     { sinceMs: nowMs - payload.lookbackDays * 24 * 60 * 60_000, untilMs: nowMs },
     payload.maxCandidates,
+    true,
   );
   if (candidates.length === 0) {
-    await noteEvent(
-      ctx,
-      marketplaceCode,
-      'warn',
-      'SellerIdentityNoProduct',
-      `${seller.sellerName} son ${payload.lookbackDays} günde hiçbir takip edilen üründe görülmedi — kimlik çözümlenemedi`,
-    );
-    return false;
+    return null;
   }
 
   onCandidate?.(0, candidates.length, seller.sellerName);

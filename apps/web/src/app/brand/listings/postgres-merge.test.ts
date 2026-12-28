@@ -12,6 +12,7 @@ import {
   configRepo,
   competitorSellersRepo,
   brandProductsRepo,
+  brandReportsRepo,
   trackedProductsRepo,
   newId,
   sellerIdentitiesRepo,
@@ -31,7 +32,10 @@ import { queryListings } from './query-listings';
 import { comparator, exportRows, defaults } from './columns';
 import { productRow } from './listings-data';
 import { matches, readFilters } from './column-values';
-import { queueNewSellerIdentities } from '../../../../../../packages/jobs/dist/pipeline/discover-seller-identities.js';
+import {
+  queueNewSellerIdentities,
+  returningSellers,
+} from '../../../../../../packages/jobs/dist/pipeline/discover-seller-identities.js';
 
 const mailSpy = vi.hoisted(() => vi.fn(async (_mail: { attachments: { content: Buffer }[] }) => undefined));
 vi.mock('@buybox/adapters', async (importOriginal) => ({
@@ -367,7 +371,11 @@ it.skipIf(!url)(
       });
       const match = async (action: string) =>
         pair(request('/api/brand-reports/sellers', { action, ty: 't1', hb: 'h1' }), routeContext());
+      expect((await scopedReport(brandFilter)).sellers[0].matchKind).toBe('tax');
+      expect((await match('unlink')).status).toBe(200);
+      expect((await scopedReport(brandFilter)).sellers[0].matchKind).toBeNull();
       expect((await match('link')).status).toBe(200);
+      expect((await scopedReport(brandFilter)).sellers[0].matchKind).toBe('manual');
       const seller = await sellerDetail(
         request('/api/competitors/sellers/trendyol/t1'),
         routeContext({ marketplace: 'trendyol', ref: 't1' }),
@@ -547,6 +555,14 @@ it.skipIf(!url)(
       const listed = await overviewAt(past);
       expect(listed.cards.map((c) => c.id).sort()).toEqual(['linked', 'star']);
       expect(listed.cohorts.active).toHaveLength(2);
+      const linkedOnly = await overview(
+        request('/api/brand-reports/overview?' + periodQuery(past) + '&scope=linked'),
+        routeContext(),
+      );
+      expect((await linkedOnly.json()).cards).toMatchObject([{ id: 'linked' }]);
+      expect(listed.prices.rows).toMatchObject([
+        { id: 'linked', psf: { alarm: true, discount: 25 }, loss: null },
+      ]);
       expect(listed.buybox).toHaveLength(2);
       expect(listed.cuts).toMatchObject([{ product: 'linked', pct: 25 }]);
       expect(listed.findings.map((f) => f.kind)).toEqual(['belowReferencePrice']);
@@ -707,6 +723,132 @@ it.skipIf(!url)(
           ],
         }),
       );
+      {
+        // Exercise the same PostgreSQL hooks as a real worker, without starting timers.
+        const sample = 'offer-cadence';
+        const market = 'trendyol',
+          ref = '7234567';
+        const t = now - 86400000;
+        const seller = {
+          id: newId(),
+          marketplaceCode: market,
+          sellerRef: ref,
+          sellerName: 'Test',
+          seenAt: t,
+        };
+        await competitorSellersRepo.recordSeenSellers(db, [seller]);
+        await trackedProductsRepo.addTrackedProduct(db, {
+          id: sample,
+          marketplaceCode: market,
+          productRef: '9914',
+          productUrl: '/p-9914',
+          label: 'Test',
+          isActive: true,
+          addedAt: t,
+          watchedBrandId: 'felicia',
+        });
+        const look = async (
+          at: number,
+          mode: 'ok' | 'noOffers' | 'fetchFailed',
+          stock: number | null = null,
+        ) => {
+          await trackedProductsRepo.recordTrackedProductLook(db, {
+            trackedProductId: sample,
+            observedAt: at,
+            offersHash: mode === 'fetchFailed' ? null : mode + stock,
+            rows: [
+              {
+                id: newId(),
+                trackedProductId: sample,
+                observedAt: at,
+                status: mode,
+                rank: 1,
+                sellerName: null,
+                sellerRef: mode === 'ok' ? ref : null,
+                price: mode === 'ok' ? 150n : null,
+                finalPrice: null,
+                offeredStock: stock,
+              },
+            ],
+          });
+        };
+        const state = async () => (await brandReportsRepo.storefrontActivity(db)).get(market + '::' + ref);
+        const due = async (at: number) =>
+          (
+            await trackedProductsRepo.listProductsToScrape(db, {
+              marketplaceCode: market,
+              notScrapedSinceMs: at,
+            })
+          ).some((p) => p.id === sample);
+        await look(t, 'ok');
+        await queueNewSellerIdentities(db, [seller], t);
+        const initialReceipt = await configRepo.getAppSetting(db, 'brand.identity.checked.' + seller.id);
+        expect(initialReceipt?.updatedAt).toBe(t);
+        expect(await due(t + 1)).toBe(true); // no ratings data yet
+        await trackedProductsRepo.setTrackedProductRating(db, sample, 0, null);
+        expect(await due(now - 1)).toBe(false);
+        expect(await due(now)).toBe(true);
+        const dailyPage = await trackedList(
+          request('/api/tracked-products?frequency=daily&limit=1'),
+          routeContext(),
+        );
+        expect(await dailyPage.json()).toMatchObject({
+          total: 1,
+          products: [{ id: sample, frequency: 'daily', nextEligibleAt: now }],
+        });
+        expect(await trackedProductsRepo.cadenceCounts(db, market, now - 1)).toMatchObject({
+          daily: 1,
+          waiting: 1,
+        });
+        expect(
+          (
+            await trackedProductsRepo.listBrandProductsToScrape(db, {
+              marketplaceCode: market,
+              watchedBrandId: 'felicia',
+              notScrapedSinceMs: now - 1,
+              limit: 25,
+            })
+          ).some((p) => p.id === sample),
+        ).toBe(false);
+        await trackedProductsRepo.setTrackedProductFavourite(db, sample, true, t + 1);
+        expect(await due(t + 2)).toBe(true);
+        await trackedProductsRepo.setTrackedProductFavourite(db, sample, false, t + 2);
+        expect(
+          (
+            await Promise.all([
+              trackedProductsRepo.claimDailyCard(db, sample, now),
+              trackedProductsRepo.claimDailyCard(db, sample, now),
+            ])
+          ).sort(),
+        ).toEqual([false, true]);
+        await look(now, 'ok');
+        expect(await state()).toMatchObject({ status: 'active', offerCount: 1, lastOfferAt: now });
+        await look(now + 1, 'fetchFailed');
+        expect(await state()).toMatchObject({ status: 'unknown', lastOfferAt: now });
+        expect((await returningSellers(db, market, [ref])).size).toBe(0);
+        await look(now + 2, 'ok', 0);
+        expect(await state()).toMatchObject({ status: 'passive', offerCount: 0, lastOfferAt: now });
+        expect(await due(now + 3)).toBe(true);
+        await look(now + 3, 'noOffers');
+        await db.db.execute(sql`UPDATE job_queue SET state='done' WHERE payload::jsonb->>'sellerRef'=${ref}`);
+        const before = await returningSellers(db, market, [ref]);
+        expect(before.get(ref)).toBe(t);
+        await look(now + 4, 'ok');
+        await queueNewSellerIdentities(db, [seller], now + 4, before);
+        expect((await configRepo.getAppSetting(db, 'brand.identity.checked.' + seller.id))?.updatedAt).toBe(
+          now + 4,
+        );
+        expect((await returningSellers(db, market, [ref])).size).toBe(0);
+        expect(
+          (
+            await db.db.execute(
+              sql`SELECT count(*)::int AS n FROM job_queue WHERE payload::jsonb->>'sellerRef'=${ref}`,
+            )
+          ).rows[0]?.n,
+        ).toBe(2);
+        await trackedProductsRepo.setTrackedProductRating(db, sample, 1, 5);
+        expect(await due(now + 6)).toBe(true);
+      }
     } finally {
       await db.close();
       await globalThis.__buyboxAppDb?.close();

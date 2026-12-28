@@ -445,11 +445,11 @@ export function BrandListingsClient() {
                             )}
                           </td>
                           <td
-                            className={`p-2 text-right tabular-nums ${BigInt(row.profit.profit) < 0n ? 'text-(--color-danger) font-medium' : ''}`}
+                            className={`p-2 text-right tabular-nums font-medium ${BigInt(row.profit.profit) < 0n ? 'text-(--color-danger)' : BigInt(row.profit.profit) > 0n ? 'text-(--color-success)' : ''}`}
                             title={profitTitle(row.profit)}
                           >
                             {money(row.profit.profit)}
-                            <span className="ml-1 text-xs text-(--color-muted)">
+                            <span className="ml-1 text-xs">
                               %{row.profit.profitPct.toFixed(1).replace('.', ',')}
                             </span>
                             {BigInt(row.profit.profit) < 0n && (

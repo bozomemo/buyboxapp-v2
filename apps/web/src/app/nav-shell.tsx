@@ -143,6 +143,7 @@ const NAV_GROUPS: {
       { href: '/watched-brands', label: 'İzlenen Markalar', icon: Eye },
       { href: '/tracked-products', label: 'Takip Edilen Ürünler', icon: ScanSearch },
       { href: '/watched-brands/sellers', label: 'Marka Satıcıları', icon: Store },
+      { href:'/brand/seller-research',label:'Satıcı Araştırması',icon:ScanSearch },
       { href: '/watched-brands/policy', label: 'Satıcı Politikası', icon: ShieldCheck },
       { href: '/watched-brands/findings', label: 'Denetim Bulguları', icon: AlertTriangle },
       { href: '/watched-brands/cross-marketplace', label: 'Pazaryeri Eşleşmesi', icon: GitCompare },

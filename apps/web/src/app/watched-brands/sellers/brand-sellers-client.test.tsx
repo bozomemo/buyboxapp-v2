@@ -106,7 +106,7 @@ describe('BrandSellersClient', () => {
     expect(filters.textContent).toContain('Piyasa sapması');
     fireEvent.click(screen.getByRole('button', { name: 'Kolonlar' }));
     const panel = await screen.findByRole('complementary', { name: 'Kolonlar' });
-    expect(within(panel).getAllByRole('checkbox')).toHaveLength(14);
+    expect(within(panel).getAllByRole('checkbox')).toHaveLength(19);
   });
 
   describe('redesign (plan 2026-11-03 phase 2, Task 5)', () => {
@@ -198,6 +198,173 @@ describe('BrandSellersClient', () => {
       unidentifiedCount: 0,
       buybox: { totalLooks: 0, unidentifiedLooks: 0 },
     };
+
+    describe('marketplace sorting', () => {
+      const pair = (key: string, ty: number, hb: number) => [
+        { ...seller(key + '1', key), autoKey: key, productCount: ty },
+        { ...seller(key + '2', key + ' HB'), autoKey: key, marketplaceCode: 'hepsiburada', productCount: hb },
+      ];
+      async function show(sellers: unknown[]) {
+        stubFetch({ [ROUTE]: { body: { ...REPORT, sellers } } });
+        render(<BrandSellersClient />);
+        return screen.findByRole('table', { name: 'Marka satıcıları' });
+      }
+      const rows = (table: HTMLElement) => Array.from(table.querySelectorAll('tbody tr'));
+      const names = (table: HTMLElement) =>
+        rows(table).map((row) => row.querySelector('[data-id="sellerName"] a')?.textContent);
+      function choose(table: HTMLElement, label: string, option: string) {
+        fireEvent.click(within(table).getByRole('button', { name: label + ' sırala' }));
+        const menu = screen.getByRole('dialog', { name: label + ' sıralama ölçütü' });
+        fireEvent.click(within(menu).getByRole('button', { name: option }));
+      }
+      it.each([
+        ['Hepsiburada', 'Beta,Alfa,Tek', '8', 'Hepsiburada'],
+        ['Trendyol', 'Alfa,Tek,Beta', '0', 'Trendyol'],
+        ['En düşük değer', 'Alfa,Beta,Tek', '0', 'Trendyol'],
+        ['En yüksek değer', 'Beta,Alfa,Tek', '8', 'Hepsiburada'],
+      ])(
+        'sorts the company by %s, marking the source without splitting stores',
+        async (mode, order, value, market) => {
+          const table = await show([
+            ...pair('Alfa', 0, 8),
+            ...pair('Beta', 12, 1),
+            { ...seller('3', 'Tek'), productCount: 5 },
+          ]);
+          choose(table, 'Ürün', mode);
+          expect(names(table).join(',')).toBe(order);
+          const alpha = within(table).getByText('Alfa').closest('tr')!;
+          const source = () => alpha.querySelector('[data-id="productCount"] [data-sort-source]');
+          expect(source()?.textContent).toBe(value);
+          expect(source()?.getAttribute('aria-label')).toContain(market);
+          expect(source()?.getAttribute('data-market-tag')).toBe(market === 'Hepsiburada' ? 'HB' : 'TY');
+          expect(table.querySelectorAll('[data-sort-source]')).toHaveLength(mode === 'Hepsiburada' ? 2 : 3);
+          fireEvent.click(
+            within(table).getByRole('button', {
+              name: mode === 'En yüksek değer' ? 'Ürün artan sırala' : 'Ürün azalan sırala',
+            }),
+          );
+          expect(names(table)).toEqual(
+            mode === 'Hepsiburada' ? ['Alfa', 'Beta', 'Tek'] : order.split(',').reverse(),
+          );
+          expect(source()?.textContent).toBe(value);
+          fireEvent.click(within(table).getByRole('button', { name: 'Satıcı adı sırala' }));
+          expect(table.querySelector('[data-sort-source]')).toBeNull();
+          expect(names(table)).toEqual(['Alfa', 'Beta', 'Tek']);
+        },
+      );
+      it('sorts real timestamps, signed deviations, price bounds and status, skipping missing offers', async () => {
+        const table = await show([
+          {
+            ...pair('Alfa', 1, 1)[0],
+            minPrice: '12000',
+            maxPrice: '90000',
+            lastSeenAt: 10,
+            avgDeviationPct: 1,
+            presence: { status: 'unknown', offerCount: 0 },
+          },
+          {
+            ...pair('Alfa', 1, 1)[1],
+            minPrice: '900',
+            maxPrice: '10200',
+            lastSeenAt: 20,
+            avgDeviationPct: -12,
+            presence: { status: 'passive', offerCount: 0 },
+          },
+          {
+            ...seller('3', 'Tek'),
+            minPrice: '1000',
+            maxPrice: '15000',
+            lastSeenAt: 11,
+            avgDeviationPct: null,
+            presence: { status: 'active', offerCount: 4 },
+          },
+        ]);
+        function selected(label: string, mode: string) {
+          choose(table, label, mode);
+          return within(table)
+            .getByText('Alfa')
+            .closest('tr')!
+            .querySelector('[data-sort-source]')
+            ?.getAttribute('aria-label');
+        }
+        expect(selected('Güncel teklif', 'Trendyol')).toBeUndefined();
+        expect(names(table)).toEqual(['Tek', 'Alfa']);
+        expect(selected('Güncel teklif', 'En düşük değer')).toContain('Hepsiburada');
+        expect(selected('Durum', 'Alfabetik ilk')).toContain('Trendyol');
+        expect(selected('Son görülme', 'En yeni tarih')).toContain('Hepsiburada');
+        expect(selected('Piyasa sapması', 'En düşük değer')).toContain('Hepsiburada');
+        expect(selected('Fiyat aralığı', 'En düşük fiyat')).toContain('Hepsiburada');
+        expect(names(table)).toEqual(['Alfa', 'Tek']);
+        expect(selected('Fiyat aralığı', 'En yüksek fiyat')).toContain('Trendyol');
+        expect(names(table)).toEqual(['Tek', 'Alfa']);
+        choose(table, 'Fiyat aralığı', 'Sıralamayı kaldır');
+        expect(table.querySelector('[data-sort-source]')).toBeNull();
+      });
+    });
+
+    it('filters current presence separately from period status and prevents inactive identity requests', async () => {
+      stubFetch({
+        [ROUTE]: {
+          body: {
+            ...REPORT,
+            sellers: [
+              {
+                ...seller('111', 'Birinci'),
+                presence: { status: 'active', offerCount: 1, lastOfferAt: 1200 },
+              },
+              {
+                ...seller('222', 'İkinci'),
+                presence: { status: 'passive', offerCount: 0, lastOfferAt: 1000 },
+              },
+            ],
+          },
+        },
+      });
+      render(<BrandSellersClient />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Pasif (1)' }));
+      expect(await screen.findByText('İkinci')).toBeTruthy();
+      expect(screen.queryByText('Birinci')).toBeNull();
+      expect(
+        screen.getByTitle('Güncel teklif doğrulanınca kimlik sorgulanabilir').hasAttribute('disabled'),
+      ).toBe(true);
+    });
+
+    it('keeps linked storefronts together, filters new and unresolved stores and searches titles', async () => {
+      stubFetch({
+        [ROUTE]: {
+          body: {
+            ...REPORT,
+            sellers: [
+              {
+                ...seller('1', 'Trendyol mağazası'),
+                identity: { officialName: 'Ürün Gıda' },
+                matchKind: 'tax',
+                autoKey: 'vkn:1234567890',
+              },
+              {
+                ...seller('2', 'HB mağazası'),
+                marketplaceCode: 'hepsiburada',
+                identity: { officialName: 'Ürün Gıda' },
+                matchKind: 'tax',
+                autoKey: 'vkn:1234567890',
+              },
+              { ...seller('3', 'Yeni Dükkan'), activity: { joined: true } },
+            ],
+          },
+        },
+      });
+      render(<BrandSellersClient />);
+      fireEvent.change(await screen.findByLabelText('Satıcı veya cari ara'), {
+        target: { value: '  urun gida  ' },
+      });
+      expect(await screen.findByText('Ürün Gıda')).toBeTruthy();
+      expect(screen.queryByText('Yeni Dükkan')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: /Yeni satıcılar\s*1/ }));
+      expect(await screen.findByText('Yeni Dükkan')).toBeTruthy();
+      expect(screen.queryByText('Ürün Gıda')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: /Kimliği eksik\s*1/ }));
+      expect(screen.queryByText('Ürün Gıda')).toBeNull();
+    });
 
     function postedBody(path: string): unknown {
       const call = vi

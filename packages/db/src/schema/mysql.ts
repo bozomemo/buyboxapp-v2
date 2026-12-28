@@ -580,6 +580,9 @@ export const trackedProducts = mysqlTable(
      */
     lastOffersHash: text('last_offers_hash'),
     lastScrapedAt: timestampMs('last_scraped_at'),
+    lastSuccessfulScrapeAt: timestampMs('last_successful_scrape_at'),
+    currentSellerCount: int('current_seller_count'),
+    dailyClaimUntil: timestampMs('daily_claim_until'),
     /**
      * The manufacturer's barcode, and when the product page that stated it was read (Faz 8,
      * 2026-08-28).
@@ -741,6 +744,7 @@ export const trackedProductSellers = mysqlTable(
     sellerRef: code('seller_ref', 64).notNull(),
     firstSeenAt: timestampMs('first_seen_at').notNull(),
     lastSeenAt: timestampMs('last_seen_at').notNull(),
+    lastOfferAt: timestampMs('last_offer_at'),
   },
   (t) => [
     primaryKey({ columns: [t.trackedProductId, t.sellerRef] }),

@@ -13,7 +13,7 @@
  *   selection and reporting success is how someone comes to believe a list was finished.
  */
 import { NextResponse } from 'next/server';
-import { competitorSellersRepo, jobsRepo, newId, sellerIdentitiesRepo } from '@buybox/db';
+import { brandReportsRepo, competitorSellersRepo, jobsRepo, newId, sellerIdentitiesRepo } from '@buybox/db';
 import { IDENTITY_BULK_MAX_SELLERS, RESOLVE_SELLER_IDENTITIES_JOB } from '@buybox/jobs';
 import { getAppDb } from '@/lib/server/db';
 import { invalidBody, readJsonBody } from '@/lib/server/request-body';
@@ -59,6 +59,8 @@ async function postHandler(request: Request) {
   }
 
   const appDb = getAppDb();
+  const activity = await brandReportsRepo.storefrontActivity(appDb);
+  let skipped = 0;
   let missing = 0;
   let alreadyResolved = 0;
   const byMarketplace = new Map<string, string[]>();
@@ -70,6 +72,11 @@ async function postHandler(request: Request) {
     }
     if (await sellerIdentitiesRepo.getSellerIdentity(appDb, seller.id)) {
       alreadyResolved += 1;
+      continue;
+    }
+    const state = activity.get(key.marketplaceCode + '::' + key.sellerRef);
+    if (state?.status !== 'active') {
+      skipped++;
       continue;
     }
     const bucket = byMarketplace.get(seller.marketplaceCode);
@@ -117,7 +124,7 @@ async function postHandler(request: Request) {
   }
 
   const queued = [...byMarketplace.values()].reduce((sum, refs) => sum + refs.length, 0);
-  return NextResponse.json({ ok: true, jobIds, queued, alreadyResolved, missing });
+  return NextResponse.json({ ok: true, jobIds, queued, alreadyResolved, missing, skipped });
 }
 
 export const POST = withPermission('catalogue.manage', postHandler);

@@ -39,8 +39,10 @@ async function getHandler(request: Request) {
     scope,
   );
   const current = passes[0];
+  const cadence =
+    scope === 'all' ? await trackedProductsRepo.cadenceCounts(appDb, marketplaceCode, Date.now()) : undefined;
   if (!current) {
-    return NextResponse.json({ marketplaceCode, scope, current: null, previous: [] });
+    return NextResponse.json({ marketplaceCode, scope, current: null, previous: [], cadence });
   }
 
   const nowMs = Date.now();
@@ -48,6 +50,7 @@ async function getHandler(request: Request) {
   return NextResponse.json({
     marketplaceCode,
     scope,
+    cadence,
     current: {
       passNo: current.passNo,
       startedAt: current.startedAt,

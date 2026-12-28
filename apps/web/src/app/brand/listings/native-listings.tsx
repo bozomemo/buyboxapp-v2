@@ -23,7 +23,20 @@ import { ReportPicker } from './report-picker';
 import { DateFilter } from '@/components/brand-date/date-filter';
 import type { queryListings } from '@/app/brand/listings/query-listings';
 import { readFilters } from '@/app/brand/listings/column-values';
-import { defaults, storage, shared, cellText, exportRows, labels, type Id, type Sort } from './columns';
+import { LaneSortHeader } from './lane-sort-header';
+import sortCss from './lane-sort.module.css';
+import {
+  defaults,
+  storage,
+  shared,
+  cellText,
+  exportRows,
+  labels,
+  isLaneColumn,
+  sortSource,
+  type Id,
+  type Sort,
+} from './columns';
 import { SideTools, type Panel, opNames, type ApplyRule } from '@/components/native-table/panels';
 import { Cell } from './cells';
 import { TableBody, position } from '@/components/native-table/table-body';
@@ -37,10 +50,19 @@ export function NativeListings({ rows, total, range, filters, q, sort, page, lim
   const [compact, setCompact] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [notice, setNotice] = useState('');
+  const [exporting, setExporting] = useState(false);
   const [pending, start] = useTransition();
   const router = useRouter();
+  function changeSort(next: Sort | null) {
+    navigate({ sort: next ? [next.id, next.direction, next.basis].filter(Boolean).join('.') : null });
+  }
+  const columns = defaults().map((column) => {
+    const id = column.id as Id;
+    if (!isLaneColumn(id)) return column;
+    return { ...column, sortable: false, header: <LaneSortHeader id={id} sort={sort} change={changeSort} /> };
+  });
   const model = useColumns(
-    defaults(),
+    columns,
     storage,
     (id) => rows.flatMap((row) => row.lanes.map((lane) => cellText(row, id as Id, lane))),
     { fill: true, leading: 40, legacy: 'brand.listings.columns.v1' },
@@ -106,6 +128,40 @@ export function NativeListings({ rows, total, range, filters, q, sort, page, lim
   function turn(n: number) {
     navigate({ page: n === 1 ? null : String(n) }, true);
   }
+  async function exportExcel() {
+    const ids = model.visible.map((c) => c.id).filter((id) => id !== 'actions' && id !== 'image');
+    if (!ids.length) return setNotice('Önce aktarılacak sütunları seçin.');
+    const params = new URLSearchParams({
+      format: 'xlsx',
+      columns: ids.join(','),
+      q,
+      from: range.from,
+      to: range.to,
+      filters: JSON.stringify(filters),
+    });
+    if (sort) params.set('sort', [sort.id, sort.direction, sort.basis].filter(Boolean).join('.'));
+    setExporting(true);
+    setNotice('');
+    try {
+      const response = await fetch('/api/brand/listings?' + params);
+      if (!response.ok) {
+        const detail = await response.json();
+        return setNotice(detail.error || 'Excel dosyası hazırlanamadı.');
+      }
+      if (!response.headers.get('content-type')?.includes('spreadsheetml')) throw Error();
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'ilanlar-' + range.to + '.xlsx';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setNotice('Excel dosyası hazır.');
+    } catch {
+      setNotice('Excel dosyası hazırlanamadı. Lütfen tekrar deneyin.');
+    } finally {
+      setExporting(false);
+    }
+  }
   async function send(mode: 'copy' | 'file') {
     const content = exportRows(output, model.sorted, mode === 'copy' ? '\t' : ';');
     if (mode === 'copy') {
@@ -143,7 +199,7 @@ export function NativeListings({ rows, total, range, filters, q, sort, page, lim
     >
       <PageHeader
         title="İlanlar"
-        help="Her stok ürününün pazaryerlerindeki fiyatları aynı satırda yer alır. Eşleşmemiş favoriler ayrı satırlarda gösterilir. Buybox sapması, güncel fiyatın seçili dönem ortalamasından yüzde farkıdır. Fiyat ve sapma sıralaması en düşük güncel Buybox fiyatlı kartı esas alır."
+        help="Her stok ürününün pazaryerlerindeki fiyatları aynı satırda yer alır. Eşleşmemiş favoriler ayrı satırlarda gösterilir. Buybox sapması, güncel fiyatın seçili dönem ortalamasından yüzde farkıdır. Sütun başlığından pazaryerini veya karşılaştırılacak değeri seçin. Vurgulu hücre sıralamayı belirler."
         action={
           <div className={css.topActions}>
             <ReportPicker rows={selectedRows} />
@@ -217,10 +273,19 @@ export function NativeListings({ rows, total, range, filters, q, sort, page, lim
                 size="sm"
                 icon={Download}
                 disabled={!output.length || pending}
-                title="Görünür sütunları Excel uyumlu CSV olarak indir"
+                title="Görünür sütunları CSV olarak indir"
                 onClick={() => send('file')}
               >
                 {selection.size ? 'Seçilenleri indir' : 'Sayfayı indir'}
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={!total || pending || exporting}
+                title="Görünür sütunları tüm filtrelenmiş sayfalardan tek Excel dosyasına aktar"
+                onClick={exportExcel}
+              >
+                {exporting ? 'Hazırlanıyor…' : 'Tümünü Excel’e aktar'}
               </Button>
             </div>
           </div>
@@ -257,7 +322,8 @@ export function NativeListings({ rows, total, range, filters, q, sort, page, lim
             filters={filters}
             apply={apply}
             sort={sort}
-            changeSort={(s) => navigate({ sort: s ? s.id + '.' + s.direction : null })}
+            className={sortCss.table}
+            changeSort={(next) => changeSort(next ? { id: next.id as Id, direction: next.direction } : null)}
             selection={
               <input
                 type="checkbox"
@@ -291,37 +357,44 @@ export function NativeListings({ rows, total, range, filters, q, sort, page, lim
               )
             }
           >
-            {rows.map((row) => (
-              <tbody key={row.id} data-product={row.id} data-selected={selection.has(row.id)}>
-                {row.lanes.map((lane, i) => (
-                  <tr key={lane.id}>
-                    {i === 0 && (
-                      <td rowSpan={row.lanes.length} className={css.check}>
-                        <input
-                          type="checkbox"
-                          aria-label={row.name + ' seç'}
-                          checked={selection.has(row.id)}
-                          onChange={() => toggle(row.id)}
-                        />
-                      </td>
-                    )}
-                    {model.visible.map((c) =>
-                      i && shared(c.id as Id) ? null : (
-                        <td
-                          key={c.id}
-                          data-id={c.id}
-                          data-pin={c.pin}
-                          style={position(c)}
-                          rowSpan={shared(c.id as Id) ? row.lanes.length : 1}
-                        >
-                          <Cell id={c.id as Id} row={row} lane={lane} />
+            {rows.map((row) => {
+              const source = sort && isLaneColumn(sort.id) ? sortSource(row, sort)?.lane : undefined;
+              return (
+                <tbody key={row.id} data-product={row.id} data-selected={selection.has(row.id)}>
+                  {row.lanes.map((lane, i) => (
+                    <tr key={lane.id}>
+                      {i === 0 && (
+                        <td rowSpan={row.lanes.length} className={css.check}>
+                          <input
+                            type="checkbox"
+                            aria-label={row.name + ' seç'}
+                            checked={selection.has(row.id)}
+                            onChange={() => toggle(row.id)}
+                          />
                         </td>
-                      ),
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            ))}
+                      )}
+                      {model.visible.map((c) =>
+                        i && shared(c.id as Id) ? null : (
+                          <td
+                            key={c.id}
+                            data-id={c.id}
+                            data-sort-source={sort?.id === c.id && source === lane ? true : undefined}
+                            data-pin={c.pin}
+                            style={position(c)}
+                            rowSpan={shared(c.id as Id) ? row.lanes.length : 1}
+                          >
+                            {sort?.id === c.id && source === lane && (
+                              <span className="sr-only">Sıralamayı belirleyen değer, {lane.market} </span>
+                            )}
+                            <Cell id={c.id as Id} row={row} lane={lane} />
+                          </td>
+                        ),
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              );
+            })}
           </TableBody>
           <SideTools
             panel={panel}

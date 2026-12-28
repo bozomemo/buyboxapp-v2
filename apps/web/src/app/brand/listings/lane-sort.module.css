@@ -1,0 +1,48 @@
+.table td[data-sort-source='true'] {
+  background:
+    linear-gradient(var(--color-accent), var(--color-accent)) left center / 3px 100% no-repeat,
+    color-mix(in srgb, var(--color-accent) 11%, var(--paper));
+  font-weight: 600;
+}
+
+.table tbody[data-product]:nth-of-type(even):not(:hover):not([data-selected='true']) {
+  --paper: color-mix(in srgb, var(--color-accent) 2.6%, var(--base));
+}
+.table td[data-id='price'] {
+  border-left: 1px solid var(--line);
+}
+.table td[data-id='profit'],
+.table td[data-id='deviation'] {
+  text-align: right;
+}
+.profit {
+  display: inline-flex;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+}
+.profit strong {
+  font-weight: 650;
+}
+.profit > span {
+  font-size: 11.5px;
+  font-weight: 600;
+  border-radius: 5px;
+  padding: 2px 5px;
+  background: var(--color-chip-bg);
+}
+.profit[data-sign='1'] {
+  color: var(--color-success);
+}
+.profit[data-sign='1'] > span {
+  background: var(--color-success-bg);
+}
+.profit[data-sign='-1'] {
+  color: var(--color-danger);
+}
+.profit[data-sign='-1'] > span {
+  background: var(--color-danger-bg);
+}

@@ -2,7 +2,14 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { competitorSellersRepo, configRepo, createDb, runMigrations, type AppDatabase } from '@buybox/db';
+import {
+  competitorSellersRepo,
+  configRepo,
+  trackedProductsRepo,
+  createDb,
+  runMigrations,
+  type AppDatabase,
+} from '@buybox/db';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { routeContext, signIn, withCookie } from '@/lib/server/auth/test-auth';
 import { POST as groupAction } from './group/route';
@@ -39,6 +46,33 @@ beforeEach(async () => {
   await competitorSellersRepo.recordSeenSellers(appDb, [
     { id: 's1', marketplaceCode: 'trendyol', sellerRef: '944528', sellerName: 'HeyMama', seenAt: 0 },
   ]);
+  await trackedProductsRepo.addTrackedProduct(appDb, {
+    id: 'fixture',
+    marketplaceCode: 'trendyol',
+    productRef: 'test',
+    productUrl: '/p-test',
+    label: 'Test',
+    isActive: true,
+    addedAt: 1,
+  });
+  const observedAt = Date.now();
+  await trackedProductsRepo.recordTrackedProductLook(appDb, {
+    trackedProductId: 'fixture',
+    observedAt,
+    offersHash: 'initial',
+    rows: ['944528'].map((sellerRef, i) => ({
+      id: 'offer-' + sellerRef,
+      trackedProductId: 'fixture',
+      observedAt,
+      status: 'ok' as const,
+      rank: i + 1,
+      sellerRef,
+      sellerName: null,
+      price: 10n,
+      finalPrice: null,
+      offeredStock: 1,
+    })),
+  });
 });
 
 afterEach(() => {
@@ -58,6 +92,15 @@ describe('seller actions', () => {
       post({ action: 'assign', marketplaceCode: 'trendyol', sellerRef: '944528', groupId: 'nope' }), routeContext()
     );
     expect(res.status).toBe(404);
+  });
+
+  it('does not enqueue a single identity lookup without a current offer', async () => {
+    await trackedProductsRepo.setTrackedProductsActive(appDb, ['fixture'], false);
+    const response = await resolveIdentity(
+      post({ marketplaceCode: 'trendyol', sellerRef: '944528' }),
+      routeContext(),
+    );
+    expect(response.status).toBe(409);
   });
 
   it('queues one identity resolution per seller, however often it is pressed', async () => {

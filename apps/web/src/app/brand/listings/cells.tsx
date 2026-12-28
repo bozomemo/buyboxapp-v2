@@ -4,6 +4,8 @@ import { Icon, ArrowUpRight, Check, Link2, Package } from '@/components/icon';
 import type { ListingRow } from '@/app/brand/listings/listings-data';
 import { cellText, type Lane, type Id } from './columns';
 import css from '@/components/native-table/table.module.css';
+import styles from './lane-sort.module.css';
+import { formatMoney } from '@/lib/format';
 
 export function Cell({ id, row, lane }: { id: Id; row: ListingRow; lane: Lane }) {
   const stockUrl = '/brand/products/' + row.id;
@@ -72,6 +74,25 @@ export function Cell({ id, row, lane }: { id: Id; row: ListingRow; lane: Lane })
           </div>
         </div>
       );
+    case 'profit': {
+      const profit = lane.detail?.profit;
+      if (!profit)
+        return (
+          <span className="text-(--color-muted)" title={text}>
+            {text}
+          </span>
+        );
+      const amount = BigInt(profit.profit);
+      return (
+        <span className={styles.profit} data-sign={Math.sign(Number(amount))} title={text}>
+          <strong>
+            {amount > 0n ? '+' : ''}
+            {formatMoney(amount)}
+          </strong>
+          <span>%{profit.profitPct.toFixed(1).replace('.', ',')}</span>
+        </span>
+      );
+    }
     case 'deviation':
       return (
         <span className={css.delta} data-sign={Math.sign(lane.deviation ?? 0)} title={lane.market}>

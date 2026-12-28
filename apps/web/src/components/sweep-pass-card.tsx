@@ -58,6 +58,8 @@ export interface SweepPassCardProps {
   readonly variant?: 'card' | 'chip';
 }
 
+type Cadence = { normal: number; daily: number; waiting: number };
+
 export function SweepPassCard({
   marketplaceCode,
   scope,
@@ -65,6 +67,7 @@ export function SweepPassCard({
   pollMs = 60_000,
   variant = 'card',
 }: SweepPassCardProps) {
+  const [cadence, setCadence] = useState<Cadence>();
   const [pass, setPass] = useState<SweepPass | null>(null);
   const [previous, setPrevious] = useState<PreviousPass[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -74,8 +77,9 @@ export function SweepPassCard({
     const load = () =>
       fetch(`/api/tracked-products/sweep-pass?marketplaceCode=${marketplaceCode}&scope=${scope}`)
         .then((r) => r.json())
-        .then((d: { current: SweepPass | null; previous: PreviousPass[] }) => {
+        .then((d: { cadence?: Cadence; current: SweepPass | null; previous: PreviousPass[] }) => {
           if (cancelled) return;
+          setCadence(d.cadence);
           setPass(d.current);
           setPrevious(d.previous);
           setLoaded(true);
@@ -89,7 +93,15 @@ export function SweepPassCard({
     };
   }, [marketplaceCode, scope, pollMs]);
 
-  if (!loaded || !pass) return null;
+  if (!loaded) return null;
+  const counts = cadence && variant === 'card' && scope === 'all' && (
+    <div className="flex flex-wrap gap-x-4 text-xs text-(--color-muted)">
+      <span>Normal {formatNumber(cadence.normal)}</span>
+      <span>Günde bir {formatNumber(cadence.daily)}</span>
+      <span>24 saati bekleyen {formatNumber(cadence.waiting)}</span>
+    </div>
+  );
+  if (!pass) return counts || null;
 
   const done = Math.min(pass.doneCount, pass.plannedCount);
   const percent = pass.plannedCount > 0 ? Math.round((done / pass.plannedCount) * 100) : 0;
@@ -136,6 +148,7 @@ export function SweepPassCard({
 
   return (
     <div className="rounded border border-(--color-border) p-3 text-sm">
+      {counts}
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="font-medium">
           {label} #{pass.passNo}

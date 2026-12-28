@@ -33,9 +33,11 @@ import {
 import { getAppDb } from '@/lib/server/db';
 import { withPermission } from '@/lib/server/auth/guard';
 
+import { sellerActivity } from '@/lib/server/seller-activity';
+import { accountQuery, companyDirectory } from '@/lib/server/company-directory';
+import { companyKeys } from '@/lib/server/company-keys';
 const DEFAULT_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
-import { companyKeys } from '@/lib/server/company-keys';
 async function getHandler(request: Request) {
   const params = new URL(request.url).searchParams;
   const appDb = getAppDb();
@@ -205,14 +207,19 @@ async function getHandler(request: Request) {
   const known = new Map(knownSellers.map((s) => [`${s.marketplaceCode}::${s.sellerRef}`, s]));
   const sellerGroupsById = new Map(sellerGroups.map((g) => [g.id, g]));
 
+  const detached = new Set<string>();
   const profiles = new Map<string, { logo: string | null; mersis: string | null }>();
   if (appDb.dialect === 'postgres') {
     const t = postgresSchema.appSettings;
     const saved = await appDb.db
       .select({ key: t.key, value: t.value })
       .from(t)
-      .where(like(t.key, 'brand.storefront.%'));
+      .where(or(like(t.key, 'brand.storefront.%'), like(t.key, 'brand.identity.detached.%')));
     for (const row of saved) {
+      if (row.key.startsWith('brand.identity.detached.')) {
+        if (row.value === 'true') detached.add(row.key.slice('brand.identity.detached.'.length));
+        continue;
+      }
       try {
         const v = JSON.parse(row.value);
         const url = typeof v?.logo === 'string' && URL.canParse(v.logo) ? new URL(v.logo) : null;
@@ -241,21 +248,57 @@ async function getHandler(request: Request) {
       };
     }),
   );
+  const activity = await sellerActivity(appDb, window, nowMs);
+  const storefronts = await brandReportsRepo.storefrontActivity(appDb);
+  const matches = new Map<string, Set<string>>();
+  const matchKeys = new Map<string, string>();
+  const taxMarkets = new Map<string, Set<string>>();
+  for (const s of knownSellers) {
+    const key = s.marketplaceCode + '::' + s.sellerRef;
+    if (detached.has(s.id)) automatic.delete(key);
+    const group = s.groupId ? 'group:' + s.groupId : automatic.get(key);
+    if (!group) continue;
+    matchKeys.set(key, group);
+    const markets = matches.get(group) ?? new Set<string>();
+    markets.add(s.marketplaceCode);
+    matches.set(group, markets);
+    if (
+      group.startsWith('vkn:') &&
+      (s.taxNumber || identityBySeller.get(key)?.taxNumber)?.trim() === group.slice(4)
+    ) {
+      const present = taxMarkets.get(group) ?? new Set<string>();
+      present.add(s.marketplaceCode);
+      taxMarkets.set(group, present);
+    }
+  }
   const sellers = aggregates.map((a) => {
+    const storeKey = a.marketplaceCode + '::' + a.sellerRef;
+    const periodActivity = activity.get(storeKey);
+    const presence = storefronts.get(storeKey) ?? { status: 'unknown', offerCount: 0, lastOfferAt: null };
+    const key = matchKeys.get(storeKey);
+    const matchKind =
+      key && (matches.get(key)?.size ?? 0) > 1
+        ? key.startsWith('group:')
+          ? 'manual'
+          : (taxMarkets.get(key)?.size ?? 0) > 1
+            ? 'tax'
+            : 'title'
+        : null;
     const identity = known.get(`${a.marketplaceCode}::${a.sellerRef}`);
     const group = identity?.groupId ? sellerGroupsById.get(identity.groupId) : undefined;
     // An inferred card contributes to counts, never to another marketplace's policy.
-    const policy = scopedBrand && scopedBrand.marketplaceCode === a.marketplaceCode
-      ? resolveSellerPolicy(
-          rules,
-          {
-            marketplaceCode: a.marketplaceCode,
-            sellerRef: a.sellerRef,
-            taxNumber: identity?.taxNumber ?? null,
-          },
-          { watchedBrandId: scopedBrand.id, watchedBrandGroupId: scopedBrand.groupId },
-        )
-      : null;
+    const policy =
+      scopedBrand && scopedBrand.marketplaceCode === a.marketplaceCode
+        ? resolveSellerPolicy(
+            rules,
+            {
+              marketplaceCode: a.marketplaceCode,
+              sellerRef: a.sellerRef,
+              taxNumber: identity?.taxNumber ?? null,
+            },
+            { watchedBrandId: scopedBrand.id, watchedBrandGroupId: scopedBrand.groupId },
+          )
+        : null;
     return {
       marketplaceCode: a.marketplaceCode,
       sellerRef: a.sellerRef,
@@ -265,6 +308,11 @@ async function getHandler(request: Request) {
       sellerName: identity?.sellerName ?? a.observedName,
       logo: profiles.get(a.marketplaceCode + '::' + a.sellerRef)?.logo ?? null,
       mersis: profiles.get(a.marketplaceCode + '::' + a.sellerRef)?.mersis ?? null,
+      matchKind,
+      presence,
+      activity: periodActivity
+        ? { ...periodActivity, inactive: periodActivity.inactive && presence.status === 'passive' }
+        : null,
       autoKey: automatic.get(a.marketplaceCode + '::' + a.sellerRef) ?? null,
       vkn: (() => {
         const resolved = identityBySeller.get(a.marketplaceCode + '::' + a.sellerRef)?.taxNumber;
@@ -444,21 +492,46 @@ export const POST = withPermission('catalogue.manage', async (request: Request, 
       if (!ty || !hb) return NextResponse.json({ error: 'Satıcı bulunamadı.' }, { status: 404 });
       const now = Date.now();
       const audit = (id: string, oldValue: string | null, newValue: string | null) =>
-        tx
-          .insert(postgresSchema.settingsAudit)
-          .values({
-            id: newId(),
-            entity: 'competitor_sellers',
-            entityId: id,
-            field: 'group',
-            oldValue,
-            newValue,
-            changedBy: auth.actor,
-            changedAt: now,
-          });
+        tx.insert(postgresSchema.settingsAudit).values({
+          id: newId(),
+          entity: 'competitor_sellers',
+          entityId: id,
+          field: 'group',
+          oldValue,
+          newValue,
+          changedBy: auth.actor,
+          changedAt: now,
+        });
+      const manualOverride = async (detached: boolean) => {
+        const row = {
+          key: 'brand.identity.detached.' + hb.id,
+          value: String(detached),
+          updatedAt: now,
+          updatedBy: auth.actor,
+        };
+        await tx
+          .insert(postgresSchema.appSettings)
+          .values(row)
+          .onConflictDoUpdate({ target: postgresSchema.appSettings.key, set: row });
+      };
       let firm = ty.groupId ?? hb.groupId;
       if (body.action === 'unlink') {
-        if (!ty.groupId || ty.groupId !== hb.groupId) return NextResponse.json({ ok: true });
+        if (!ty.groupId && !hb.groupId) {
+          const directory = companyDirectory(
+            (await tx.execute<import('@/lib/server/company-directory').StoreAccount>(accountQuery)).rows,
+          );
+          if (
+            !directory
+              .automaticPeers('trendyol', ty.sellerRef)
+              .some((a) => a.marketplaceCode === 'hepsiburada' && a.sellerRef === hb.sellerRef)
+          )
+            return NextResponse.json({ error: 'Eşleşme bulunamadı.' }, { status: 409 });
+          await manualOverride(true);
+          await audit(hb.id, 'automatic', null);
+          return NextResponse.json({ ok: true });
+        }
+        if (!ty.groupId || ty.groupId !== hb.groupId)
+          return NextResponse.json({ error: 'Eşleşme değişti.' }, { status: 409 });
         const members = await tx
           .select({ id: sellers.id })
           .from(sellers)
@@ -484,6 +557,7 @@ export const POST = withPermission('catalogue.manage', async (request: Request, 
           await audit(firm, null, displayName);
         }
       }
+      await manualOverride(body.action === 'unlink');
       for (const seller of [ty, hb])
         if (seller.groupId !== firm) {
           await tx.update(sellers).set({ groupId: firm }).where(eq(sellers.id, seller.id));

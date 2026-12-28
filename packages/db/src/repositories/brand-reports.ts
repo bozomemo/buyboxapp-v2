@@ -1440,6 +1440,77 @@ export interface SellerProductTarget {
   readonly lastSeenAt: number;
 }
 
+type PresenceTable =
+  | typeof sqliteSchema.trackedProductSellers
+  | typeof postgresSchema.trackedProductSellers
+  | typeof mysqlSchema.trackedProductSellers;
+
+export type StorefrontActivity = {
+  status: 'active' | 'passive' | 'unknown';
+  offerCount: number;
+  lastOfferAt: number | null;
+};
+
+function liveOffer(p: ProductsTable, t: PresenceTable) {
+  return sql`(${p.isActive} AND ${p.lastScrapedAt}=${p.lastSuccessfulScrapeAt}
+    AND ${t.lastOfferAt}=${p.lastSuccessfulScrapeAt})`;
+}
+
+// Global per marketplace account, independent of a report's date/brand filters.
+// Absence needs evidence. A failed look, a missing reference or only paused
+// cards cannot establish it. One confirmed offer is sufficient for active.
+export async function storefrontActivity(db: AppDatabase) {
+  const fields = (p: ProductsTable, t: PresenceTable) => ({
+    market: sql<string>`${p.marketplaceCode}`,
+    ref: sql<string>`${t.sellerRef}`,
+    live: sql<number>`count(case when ${liveOffer(p, t)} then 1 end)`.mapWith(Number),
+    active: sql<number>`count(case when ${p.isActive} then 1 end)`.mapWith(Number),
+    uncertain: sql<number>`count(case when ${p.isActive} and
+        (${p.currentSellerCount} is null or ${p.lastSuccessfulScrapeAt} is null
+        or ${p.lastScrapedAt} is null or ${p.lastScrapedAt}<>${p.lastSuccessfulScrapeAt}) then 1 end)`.mapWith(
+      Number,
+    ),
+    last: sql<number | null>`max(${t.lastOfferAt})`,
+  });
+  const rows = await withDialect(db, {
+    sqlite: (d) => {
+      const p = sqliteSchema.trackedProducts,
+        t = sqliteSchema.trackedProductSellers;
+      return d
+        .select(fields(p, t))
+        .from(t)
+        .innerJoin(p, eq(p.id, t.trackedProductId))
+        .groupBy(p.marketplaceCode, t.sellerRef);
+    },
+    postgres: (d) => {
+      const p = postgresSchema.trackedProducts,
+        t = postgresSchema.trackedProductSellers;
+      return d
+        .select(fields(p, t))
+        .from(t)
+        .innerJoin(p, eq(p.id, t.trackedProductId))
+        .groupBy(p.marketplaceCode, t.sellerRef);
+    },
+    mysql: (d) => {
+      const p = mysqlSchema.trackedProducts,
+        t = mysqlSchema.trackedProductSellers;
+      return d
+        .select(fields(p, t))
+        .from(t)
+        .innerJoin(p, eq(p.id, t.trackedProductId))
+        .groupBy(p.marketplaceCode, t.sellerRef);
+    },
+  });
+  const map = new Map<string, StorefrontActivity>();
+  for (const row of rows)
+    map.set(row.market + '::' + row.ref, {
+      status: row.live ? 'active' : !row.active || row.uncertain ? 'unknown' : 'passive',
+      offerCount: row.live,
+      lastOfferAt: row.last == null ? null : Number(row.last),
+    });
+  return map;
+}
+
 /**
  * Product pages this seller was recently observed offering, newest first.
  *
@@ -1452,34 +1523,37 @@ export interface SellerProductTarget {
  *
  * Prefer active cards where the last seller-bearing scrape still showed this seller. Unchanged
  * prices do not write observations, but seller presence advances on every successful scrape.
- * Fall back to the archive for withdrawn offers and installations without presence history.
+ * Only historical callers fall back to the archive for withdrawn offers and installations without presence history.
  */
 export async function sellerProductTargets(
   appDb: AppDatabase,
   seller: SellerKey,
   window: BrandReportWindow,
   limit: number,
+  liveOnly = false,
 ): Promise<SellerProductTarget[]> {
   if (limit <= 0) return [];
-  type PresenceTable = typeof sqliteSchema.trackedProductSellers
-    | typeof postgresSchema.trackedProductSellers | typeof mysqlSchema.trackedProductSellers;
-  const currentOffer = (p: ProductsTable, t: PresenceTable) => and(
-    sellerMatches(p.marketplaceCode, t.sellerRef, seller),
-    brandScopeClause(p, window),
-    eq(p.isActive, true),
-    eq(p.hasSellers, true),
-    eq(t.lastSeenAt, p.lastSellerSeenAt),
-    gte(t.lastSeenAt, window.sinceMs),
-    lte(t.lastSeenAt, window.untilMs),
-  );
+  const currentOffer = (p: ProductsTable, t: PresenceTable) =>
+    and(
+      sellerMatches(p.marketplaceCode, t.sellerRef, seller),
+      brandScopeClause(p, window),
+      eq(p.isActive, true),
+      eq(p.hasSellers, true),
+      liveOnly ? liveOffer(p, t) : eq(t.lastSeenAt, p.lastSellerSeenAt),
+      gte(t.lastSeenAt, window.sinceMs),
+      lte(t.lastSeenAt, window.untilMs),
+    );
   const current = await withDialect(appDb, {
     sqlite: (db) => {
       const t = sqliteSchema.trackedProductSellers;
       const p = sqliteSchema.trackedProducts;
       return db
         .select({
-          trackedProductId: p.id, marketplaceCode: p.marketplaceCode,
-          productRef: p.productRef, productUrl: p.productUrl, lastSeenAt: t.lastSeenAt,
+          trackedProductId: p.id,
+          marketplaceCode: p.marketplaceCode,
+          productRef: p.productRef,
+          productUrl: p.productUrl,
+          lastSeenAt: t.lastSeenAt,
         })
         .from(t)
         .innerJoin(p, eq(p.id, t.trackedProductId))
@@ -1492,8 +1566,11 @@ export async function sellerProductTargets(
       const p = postgresSchema.trackedProducts;
       return db
         .select({
-          trackedProductId: p.id, marketplaceCode: p.marketplaceCode,
-          productRef: p.productRef, productUrl: p.productUrl, lastSeenAt: t.lastSeenAt,
+          trackedProductId: p.id,
+          marketplaceCode: p.marketplaceCode,
+          productRef: p.productRef,
+          productUrl: p.productUrl,
+          lastSeenAt: t.lastSeenAt,
         })
         .from(t)
         .innerJoin(p, eq(p.id, t.trackedProductId))
@@ -1506,8 +1583,11 @@ export async function sellerProductTargets(
       const p = mysqlSchema.trackedProducts;
       return db
         .select({
-          trackedProductId: p.id, marketplaceCode: p.marketplaceCode,
-          productRef: p.productRef, productUrl: p.productUrl, lastSeenAt: t.lastSeenAt,
+          trackedProductId: p.id,
+          marketplaceCode: p.marketplaceCode,
+          productRef: p.productRef,
+          productUrl: p.productUrl,
+          lastSeenAt: t.lastSeenAt,
         })
         .from(t)
         .innerJoin(p, eq(p.id, t.trackedProductId))
@@ -1516,7 +1596,7 @@ export async function sellerProductTargets(
         .limit(limit);
     },
   });
-  if (current.length >= limit) return current;
+  if (liveOnly || current.length >= limit) return current;
 
   const rows = await withDialect(appDb, {
     sqlite: (db) => {
@@ -1532,7 +1612,13 @@ export async function sellerProductTargets(
         })
         .from(o)
         .innerJoin(p, eq(p.id, o.trackedProductId))
-        .where(and(brandScopeClause(p, window), okRowsClause(o, window), sellerMatches(p.marketplaceCode, o.sellerRef, seller)))
+        .where(
+          and(
+            brandScopeClause(p, window),
+            okRowsClause(o, window),
+            sellerMatches(p.marketplaceCode, o.sellerRef, seller),
+          ),
+        )
         .groupBy(o.trackedProductId, p.marketplaceCode, p.productRef, p.productUrl)
         .orderBy(sql`max(${o.observedAt}) desc`, o.trackedProductId)
         .limit(limit);
@@ -1550,7 +1636,13 @@ export async function sellerProductTargets(
         })
         .from(o)
         .innerJoin(p, eq(p.id, o.trackedProductId))
-        .where(and(brandScopeClause(p, window), okRowsClause(o, window), sellerMatches(p.marketplaceCode, o.sellerRef, seller)))
+        .where(
+          and(
+            brandScopeClause(p, window),
+            okRowsClause(o, window),
+            sellerMatches(p.marketplaceCode, o.sellerRef, seller),
+          ),
+        )
         .groupBy(o.trackedProductId, p.marketplaceCode, p.productRef, p.productUrl)
         .orderBy(sql`max(${o.observedAt}) desc`, o.trackedProductId)
         .limit(limit);
@@ -1568,7 +1660,13 @@ export async function sellerProductTargets(
         })
         .from(o)
         .innerJoin(p, eq(p.id, o.trackedProductId))
-        .where(and(brandScopeClause(p, window), okRowsClause(o, window), sellerMatches(p.marketplaceCode, o.sellerRef, seller)))
+        .where(
+          and(
+            brandScopeClause(p, window),
+            okRowsClause(o, window),
+            sellerMatches(p.marketplaceCode, o.sellerRef, seller),
+          ),
+        )
         .groupBy(o.trackedProductId, p.marketplaceCode, p.productRef, p.productUrl)
         .orderBy(sql`max(${o.observedAt}) desc`, o.trackedProductId)
         .limit(limit);

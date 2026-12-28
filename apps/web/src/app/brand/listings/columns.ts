@@ -1,3 +1,11 @@
+import { listingTable } from './listing-export';
+import {
+  basisNames,
+  compareValues,
+  pickLane,
+  type Basis,
+  type LaneSort,
+} from '@/components/native-table/lane-sort';
 import { fields, type Field, cardValue, formatDeviation } from '@/app/brand/listings/column-values';
 import type { ListingRow } from '@/app/brand/listings/listings-data';
 
@@ -26,7 +34,7 @@ export const defaults = (): Column[] =>
     kind: filterable(id) ? 'text' : 'none',
     hint:
       id === 'price'
-        ? 'En düşük güncel Buybox fiyatına göre sırala'
+        ? 'Pazaryeri veya fiyat seçerek sırala'
         : id === 'deviation'
           ? 'Güncel fiyatın dönem ortalamasından farkı'
           : id === 'stock'
@@ -52,37 +60,28 @@ export const defaults = (): Column[] =>
       )[id] ?? 150,
   }));
 export const storage = 'brand.listings.native.columns.v1';
-export type Sort = { id: Id; direction: 'asc' | 'desc' };
+export type { Basis };
+export type Sort = LaneSort<Id>;
+export const isLaneColumn = (id: Id) => !shared(id) && filterable(id);
+
 export function readSort(raw?: string): Sort | null {
-  if (!raw) return null;
-  const [key, direction, ...rest] = raw.split('.');
+  if (!raw || typeof raw !== 'string') return null;
+  const [key, direction, basis, ...rest] = raw.split('.');
   const id = columnIds.find((i) => i === key && filterable(i));
-  return id && !rest.length && (direction === 'asc' || direction === 'desc') ? { id, direction } : null;
+  if (!id || rest.length || (direction !== 'asc' && direction !== 'desc')) return null;
+  if (basis === undefined) return { id, direction };
+  if (!isLaneColumn(id) || !Object.hasOwn(basisNames, basis)) return null;
+  return { id, direction, basis: basis as Basis };
 }
-const collator = new Intl.Collator('tr', { numeric: true, sensitivity: 'base' });
-function sortKey(row: ListingRow, id: Id): string | number | null {
-  const live = row.lanes.filter((l) => l.trackedId);
-  // Price-based comparisons use the lowest priced active card of a stock item.
-  const best =
-    live
-      .filter((l) => l.detail?.buyboxPrice != null)
-      .sort((a, b) => Number(a.detail?.buyboxPrice) - Number(b.detail?.buyboxPrice))[0] ?? live[0];
-  const card = best?.detail;
+
+type Value = string | number;
+function laneValue(row: ListingRow, lane: Lane, id: Id): Value | null {
+  const card = lane.detail;
+  if (id === 'match') return Number(!row.unlinked && !!lane.trackedId);
+  if (!lane.trackedId) return null;
   switch (id) {
-    case 'stockProduct':
-      return row.unlinked ? null : row.name;
-    case 'name':
-      return row.name;
-    case 'category':
-      return row.category ?? row.brand ?? null;
-    case 'stock':
-      return row.referencePrice === '—'
-        ? null
-        : Number(row.referencePrice.replace(/[^\d,-]/g, '').replace(',', '.'));
-    case 'match':
-      return row.unlinked ? 0 : live.length;
     case 'deviation':
-      return best?.deviation ?? null;
+      return lane.deviation;
     case 'price':
     case 'buybox':
       return card?.buyboxPrice == null ? null : Number(card.buyboxPrice);
@@ -95,13 +94,13 @@ function sortKey(row: ListingRow, id: Id): string | number | null {
     case 'upper':
       return card?.upperBound == null ? null : Number(card.upperBound);
     case 'multiplier':
-      return row.unlinked ? null : (best?.multiplier ?? null);
+      return row.unlinked ? null : lane.multiplier;
     case 'sellers':
       return card?.sellerCount ?? null;
     case 'seller':
-      return card?.buyboxSeller ?? null;
+      return card?.buyboxSeller?.trim() || null;
     case 'favourite':
-      return Number(live.some((l) => l.detail?.isFavourite));
+      return card ? Number(card.isFavourite) : null;
     case 'violation':
       return card?.openViolation ? -card.openViolation.since : null;
     case 'commission':
@@ -113,25 +112,55 @@ function sortKey(row: ListingRow, id: Id): string | number | null {
     case 'last':
       return card?.lastScrapedAt ?? null;
     case 'status':
-    case 'card':
-      return best ? cardValue(id, best, row) : null;
+    case 'card': {
+      const text = cardValue(id, lane, row);
+      return text === '—' ? null : text;
+    }
     default:
       return null;
   }
 }
+
+// The server comparator and the cell marker must pick exactly the same card.
+// Direction only orders products. It never swaps the chosen card within a product.
+export function sortSource(row: ListingRow, { id, basis = 'min' }: Sort) {
+  return pickLane(
+    row.lanes,
+    basis,
+    (lane) => lane.market.toLowerCase(),
+    (lane) => laneValue(row, lane, id),
+    (lane) => !!lane.detail?.brandProduct?.isPrimary,
+  );
+}
+
+function sortKey(row: ListingRow, sort: Sort): Value | null {
+  switch (sort.id) {
+    case 'stockProduct':
+      return row.unlinked ? null : row.name;
+    case 'name':
+      return row.name;
+    case 'category':
+      return row.category ?? row.brand ?? null;
+    case 'stock':
+      return row.referencePrice === '—'
+        ? null
+        : Number(row.referencePrice.replace(/[^\d,-]/g, '').replace(',', '.'));
+    default:
+      return sortSource(row, sort)?.value ?? null;
+  }
+}
+
 export function comparator(sort: Sort) {
-  const cache = new WeakMap<ListingRow, ReturnType<typeof sortKey>>();
+  const cache = new WeakMap<ListingRow, Value | null>();
   function value(row: ListingRow) {
-    if (!cache.has(row)) cache.set(row, sortKey(row, sort.id));
+    if (!cache.has(row)) cache.set(row, sortKey(row, sort));
     return cache.get(row) ?? null;
   }
   return (a: ListingRow, b: ListingRow) => {
     const x = value(a),
       y = value(b);
     if (x == null || y == null) return Number(x == null) - Number(y == null);
-    const cmp =
-      typeof x === 'number' && typeof y === 'number' ? x - y : collator.compare(String(x), String(y));
-    return (sort.direction === 'asc' ? 1 : -1) * cmp;
+    return (sort.direction === 'asc' ? 1 : -1) * compareValues(x, y);
   };
 }
 export function cellText(row: ListingRow, id: Id, lane: Lane) {
@@ -165,10 +194,17 @@ export function exportRows(rows: ListingRow[], columns: Column[], delimiter: ';'
     const safe = /^\s*[=+\-@]/.test(clean) ? "'" + clean : clean;
     return delimiter === '\t' ? safe : '"' + safe.replaceAll('"', '""') + '"';
   };
+  const table = listingTable(rows, ids);
   const lines = [
-    ['Pazaryeri', ...ids.map((id) => labels[id])],
-    ...rows.flatMap((row) =>
-      row.lanes.map((lane) => [lane.market, ...ids.map((id) => cellText(row, id, lane))]),
+    table.columns.map((column) => column.label),
+    ...table.values.map((line) =>
+      line.map((value, i) => {
+        if (value == null) return '';
+        if (typeof value === 'string') return value;
+        const format = table.columns[i]?.format;
+        if (format === 'percent') return (value * 100).toFixed(2).replace('.', ',') + '%';
+        return format === 'money' ? value.toFixed(2).replace('.', ',') : String(value);
+      }),
     ),
   ];
   return lines.map((line) => line.map(escape).join(delimiter)).join('\r\n');

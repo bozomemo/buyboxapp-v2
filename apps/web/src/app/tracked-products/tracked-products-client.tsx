@@ -35,7 +35,7 @@ import {
 import { PopoverButton } from '@/components/popover-button';
 import { SearchableSelect } from '@/components/searchable-select';
 import { SweepPassCard } from '@/components/sweep-pass-card';
-import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
+import { formatDateTime, formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { marketSnapshot } from '@/lib/market-stats';
 import { marketplaceProductUrl } from '@/lib/product-url';
 import { discoveryLabel, isBrandNameOnly } from '@/lib/tracked-product-discovery';
@@ -68,6 +68,8 @@ interface TrackedProduct {
   lastSweptAt: number | null;
   /** When the scrape last looked — not when it last stored a look; see the route's comment. */
   lastScrapedAt: number | null;
+  frequency: 'daily' | 'normal' | 'paused';
+  nextEligibleAt: number | null;
   viaBrandRef: boolean;
   viaSearchTerm: boolean;
   latest: Observation[];
@@ -131,6 +133,7 @@ interface Filters {
   categoryRef: string;
   active: string;
   searchTermOnly: boolean;
+  frequency: string;
   unratedOnly: boolean;
   noSellerOnly: boolean;
   /**
@@ -151,6 +154,7 @@ const EMPTY_FILTERS: Filters = {
   categoryRef: '',
   active: '',
   searchTermOnly: false,
+  frequency: '',
   unratedOnly: false,
   noSellerOnly: false,
   includeNoSeller: false,
@@ -194,6 +198,7 @@ type ColumnId =
   | 'referencePrice'
   | 'refGapPct'
   | 'discovery'
+  | 'frequency'
   | 'lastSwept'
   | 'lastScraped'
   | 'addedAt';
@@ -229,6 +234,7 @@ const COLUMN_DEFS: readonly ColumnDef<ColumnId>[] = [
   { id: 'productRef', label: 'Ürün Kodu', defaultWidth: 120, hiddenByDefault: true },
   { id: 'rating', label: 'Değerlendirme', defaultWidth: 130 },
   { id: 'sellerCount', label: 'Satıcı', defaultWidth: 98 },
+  { id: 'frequency', label: 'Tarama sıklığı', defaultWidth: 180 },
   { id: 'medianPrice', label: 'Medyan', defaultWidth: 110, hiddenByDefault: true },
   { id: 'spreadPct', label: 'Makas', defaultWidth: 106 },
   { id: 'buyboxPrice', label: 'Buybox Fiyat', defaultWidth: 158 },
@@ -275,6 +281,7 @@ const columnHelp: Partial<Record<ColumnId, string>> = {
   spreadPct: 'En yüksek ve en düşük fiyat arasındaki farkın en düşük fiyata oranı. Tek bir fiyat varsa hesaplanmaz.',
   buyboxPrice: 'Ürün sayfasında sepete eklerken öne çıkan teklifin fiyatı. En düşük fiyattan farklı olabilir.',
   refGapPct: 'Buybox fiyatının tavsiye fiyatına göre yüzde farkı. Eksi değer, fiyatın tavsiyenin altında olduğunu gösterir.',
+  frequency: 'Değerlendirmesiz, tek satıcılı kartlarda iki otomatik kontrol arası en az 24 saattir. Favoriler ve eşleşmiş ilanlar normal turda kalır.',
   lastSwept: 'Ürünün marka kataloğunda son görüldüğü zaman.',
   lastScraped: 'Satıcı ve fiyat bilgilerinin son kontrol zamanı.',
 };
@@ -327,6 +334,7 @@ export function TrackedProductsClient() {
     brandId: searchParams.get('watchedBrandId') ?? '',
     categoryRef: searchParams.get('categoryRef') ?? '',
     text: searchParams.get('text') ?? '',
+    frequency: searchParams.get('frequency') ?? '',
     unratedOnly: searchParams.get('unratedOnly') === 'true',
     noSellerOnly: searchParams.get('noSellerOnly') === 'true',
     includeNoSeller:
@@ -383,6 +391,7 @@ export function TrackedProductsClient() {
     if (filters.categoryRef) p.set('categoryRef', filters.categoryRef);
     if (filters.active) p.set('isActive', filters.active);
     if (filters.searchTermOnly) p.set('searchTermOnly', 'true');
+    if (filters.frequency) p.set('frequency', filters.frequency);
     if (filters.unratedOnly) p.set('unratedOnly', 'true');
     if (filters.noSellerOnly) p.set('noSellerOnly', 'true');
     else if (filters.includeNoSeller) p.set('includeNoSeller', 'true');
@@ -641,6 +650,7 @@ export function TrackedProductsClient() {
     filters.categoryRef !== '' ||
     filters.active !== '' ||
     filters.searchTermOnly ||
+    !!filters.frequency ||
     filters.unratedOnly ||
     filters.noSellerOnly ||
     filters.includeNoSeller ||
@@ -816,6 +826,21 @@ export function TrackedProductsClient() {
       }
       case 'discovery':
         return <span className="text-xs">{discoveryLabel(p)}</span>;
+      case 'frequency':
+        if (!p.isActive) return 'Duraklatıldı';
+        if (p.frequency !== 'daily') return 'Normal';
+        return (
+          <div>
+            <span className="font-medium">Günde bir</span>
+            {p.nextEligibleAt != null && (
+              <div className="text-xs text-(--color-muted)">
+                {p.nextEligibleAt > Date.now()
+                  ? 'En erken ' + formatDateTime(p.nextEligibleAt)
+                  : 'İlk uygun turda'}
+              </div>
+            )}
+          </div>
+        );
       case 'lastSwept':
         return <Ago at={p.lastSweptAt} never="henüz taranmadı" />;
       case 'lastScraped':
@@ -956,7 +981,7 @@ export function TrackedProductsClient() {
             value={filters.text}
             onChange={(e) => setFilters({ ...filters, text: e.target.value })}
             placeholder="Ürün adı veya kodu"
-            className="w-52"
+            className="w-44"
           />
         </Field>
         <Field label="Marka">
@@ -965,6 +990,24 @@ export function TrackedProductsClient() {
             onChange={(e) => setFilters({ ...filters, brandId: e.target.value, categoryRef: '' })}
             className="w-36"
             options={[{ value: '', label: 'Tümü' }, ...brands.map((b) => ({ value: b.id, label: b.label }))]}
+          />
+        </Field>
+        <Field label="Tarama sıklığı">
+          <Select
+            value={filters.frequency}
+            className="w-32"
+            onChange={(e) =>
+              setFilters({
+                ...filters,
+                frequency: e.target.value,
+                active: e.target.value && filters.active === 'false' ? '' : filters.active,
+              })
+            }
+            options={[
+              { value: '', label: 'Tümü' },
+              { value: 'normal', label: 'Normal' },
+              { value: 'daily', label: 'Günde bir' },
+            ]}
           />
         </Field>
         <Field label="Kategori">
@@ -1021,7 +1064,9 @@ export function TrackedProductsClient() {
               <SegmentedFilter
                 label="Durum"
                 value={filters.active}
-                onChange={(active) => setFilters({ ...filters, active })}
+                onChange={(active) =>
+                  setFilters({ ...filters, active, frequency: active === 'false' ? '' : filters.frequency })
+                }
                 options={[
                   { value: '', label: 'Tümü' },
                   { value: 'true', label: 'Aktif' },

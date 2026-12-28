@@ -55,6 +55,7 @@ interface BrandProduct {
   source: string;
   referencePriceSource: string | null;
   cardCount: number;
+  tolerance?:number|null;
   marketplaceCodes: string[];
   updatedAt: number;
 }
@@ -412,6 +413,7 @@ export function BrandProductsClient() {
                   <tr className="text-left whitespace-nowrap">
                     <th className="min-w-56 p-2">Ürün</th>
                     <th className="p-2">PSF<Help label="PSF" text="Tavsiye edilen perakende satış fiyatı. Ürünün tek birimi için girilir." /></th>
+                    <th className="p-2">PSF toleransı<Help label="PSF toleransı" text="Oranı değiştirmek için tıklayın. Genel değer Kâr Ayarları’ndan gelir." /></th>
                     <th className="p-2">Min</th>
                     <th className="p-2">Üst sınır<Help label="Üst sınır" text="Ayrı bir üst sınır girmezseniz sistem PSF değerini kullanır." /></th>
                     <th className="p-2">Barkod</th>
@@ -432,6 +434,7 @@ export function BrandProductsClient() {
                         </Link>
                       </td>
                       <td className="p-2 tabular-nums">{formatMoney(BigInt(row.referencePrice))}</td>
+                      <td className="p-2"><Link className="underline tabular-nums" href={'/brand/products/'+row.id+'#stock-psf-tolerance'}>{row.tolerance==null?'Genel':'%'+row.tolerance.toLocaleString('tr-TR')}</Link></td>
                       <td className="p-2 tabular-nums">
                         {row.minPrice === null ? (
                           <span className="text-(--color-muted)" title="Alt sınır alarmı yok">

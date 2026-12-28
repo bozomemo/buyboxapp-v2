@@ -1,3 +1,4 @@
+import { priceReports } from './buybox-prices';
 import { sql } from 'drizzle-orm';
 import { resolveSellerPolicy } from '@buybox/core';
 import { trackedProductsRepo, type sellerPoliciesRepo } from '@buybox/db';
@@ -15,8 +16,16 @@ import { readAuditThresholds } from './audit-thresholds';
 import { periodFindings, type AuditCard, type OfferFacts } from './overview-findings';
 import { bandStaleness } from './band-staleness';
 
-export type Scope = { all?: boolean; brand?: string; market?: string };
-type Product = AuditCard & { added: number; tracking: boolean; scanned: number | null };
+export type Scope = { all?: boolean; linked?: boolean; brand?: string; market?: string };
+type Product = AuditCard & {
+  stockName: string | null;
+  unitPrice: string | null;
+  barcode: string | null;
+  desi: number | null;
+  added: number;
+  tracking: boolean;
+  scanned: number | null;
+};
 type Look = {
   id: string;
   at: number;
@@ -81,7 +90,7 @@ export async function readOverview(range: DateRange, scope: Scope = {}) {
       LEFT JOIN (${trackedProductsRepo.linkedProductBrands(end)}) inferred ON p.watched_brand_id IS NULL AND inferred.brand_product_id=c.brand_product_id`;
       const where = sql`(w.is_own_brand OR p.watched_brand_id IS NULL)
       AND p.is_active AND p.added_at <= ${end}
-      ${scope.all ? sql.empty() : sql`AND ((p.is_favourite AND (p.favourited_at IS NULL OR p.favourited_at<=${end})) OR c.tracked_product_id IS NOT NULL)`}
+      ${scope.linked ? sql`AND c.tracked_product_id IS NOT NULL` : scope.all ? sql.empty() : sql`AND ((p.is_favourite AND (p.favourited_at IS NULL OR p.favourited_at<=${end})) OR c.tracked_product_id IS NOT NULL)`}
       ${scope.market ? sql`AND p.marketplace_code=${scope.market}` : sql.empty()}
       ${scope.brand ? sql`AND coalesce(w.label,inferred.label)=${scope.brand}` : sql.empty()}`;
       const products = await query<Product>(sql`
@@ -91,7 +100,7 @@ export async function readOverview(range: DateRange, scope: Scope = {}) {
         p.via_brand_ref "viaBrandRef",p.via_search_term "viaSearchTerm",
         (w.brand_ref IS NOT NULL) "brandRefSearched",c.unit_multiplier multiplier,
         p.is_active tracking, p.added_at::float8 added, p.last_scraped_at::float8 scanned,
-        (b.reference_price * c.unit_multiplier)::text psf, a.value tolerance
+        b.name "stockName",b.barcode,b.unit_price::text "unitPrice",b.desi,(b.reference_price * c.unit_multiplier)::text psf, a.value tolerance
       ${cardScope}
       LEFT JOIN brand_products b ON b.id=c.brand_product_id
       LEFT JOIN app_settings a ON a.key='brandAudit.productTolerance.' || b.id
@@ -287,6 +296,21 @@ export async function readOverview(range: DateRange, scope: Scope = {}) {
         }
         sellersByBrand.set(key, entries);
       }
+      const prices = await priceReports(
+        appDb,
+        products.map((p) => {
+          const latest = current.get(p.id);
+          return {
+            ...p,
+            name: p.stockName || p.name,
+            seller: latest?.winner ? seller(p.market, latest.winner).name : null,
+            price: latest?.price ?? null,
+            effective: latest?.effective ?? null,
+          };
+        }),
+        rules.thresholds.referenceBelowPct,
+        end,
+      );
       const cards = products.map((p) => {
         const look = current.get(p.id),
           before = initial.get(p.id);
@@ -309,6 +333,7 @@ export async function readOverview(range: DateRange, scope: Scope = {}) {
         brands: labels.map((l) => l.name),
         markets,
         cards,
+        prices,
         cohorts,
         trend,
         findings,

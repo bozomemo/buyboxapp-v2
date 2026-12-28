@@ -110,6 +110,7 @@ type Options = {
   className?: string;
   style?: React.CSSProperties;
   legacyKey?: string;
+  sorting?: { sort: Sort | null; change: (sort: Sort | null) => void };
   pageSelection?: (keys: string[]) => ReactNode;
 };
 export function NativeTable({
@@ -124,10 +125,13 @@ export function NativeTable({
   className,
   legacyKey,
   pageSelection,
+  sorting,
 }: Options) {
   const [panel, setPanel] = useState<Panel>(null),
     [filters, setFilters] = useState<Filters>({}),
-    [sort, setSort] = useState<Sort | null>(null);
+    [localSort, setLocalSort] = useState<Sort | null>(null);
+  const sort = sorting ? sorting.sort : localSort;
+  const setSort = sorting?.change ?? setLocalSort;
   const [compact, setCompact] = useState(false),
     [notice, setNotice] = useState('');
   const parts = elements(children);

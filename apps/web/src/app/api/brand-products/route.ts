@@ -179,7 +179,8 @@ async function getHandler(request: Request) {
     limit,
     offset,
   });
-  return NextResponse.json({ total, limit, offset, products: rows.map(serialiseBrandProduct) });
+  const tolerances=await brandProductsRepo.productTolerances(getAppDb(),rows.map(row=>row.id));
+  return NextResponse.json({total,limit,offset,products:rows.map(row=>({...serialiseBrandProduct(row),tolerance:tolerances.get(row.id)??null}))});
 }
 
 async function postHandler(request: Request) {

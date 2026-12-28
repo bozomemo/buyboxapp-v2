@@ -11,6 +11,7 @@ import path from 'node:path';
 import {
   competitorSellersRepo,
   configRepo,
+  trackedProductsRepo,
   createDb,
   jobsRepo,
   runMigrations,
@@ -51,6 +52,33 @@ beforeEach(async () => {
     { id: 's1', marketplaceCode: 'trendyol', sellerRef: '111', sellerName: 'Birinci', seenAt: 0 },
     { id: 's2', marketplaceCode: 'trendyol', sellerRef: '222', sellerName: 'İkinci', seenAt: 0 },
   ]);
+  await trackedProductsRepo.addTrackedProduct(appDb, {
+    id: 'fixture',
+    marketplaceCode: 'trendyol',
+    productRef: 'test',
+    productUrl: '/p-test',
+    label: 'Test',
+    isActive: true,
+    addedAt: 1,
+  });
+  const observedAt = Date.now();
+  await trackedProductsRepo.recordTrackedProductLook(appDb, {
+    trackedProductId: 'fixture',
+    observedAt,
+    offersHash: 'initial',
+    rows: ['111', '222'].map((sellerRef, i) => ({
+      id: 'offer-' + sellerRef,
+      trackedProductId: 'fixture',
+      observedAt,
+      status: 'ok' as const,
+      rank: i + 1,
+      sellerRef,
+      sellerName: null,
+      price: 10n,
+      finalPrice: null,
+      offeredStock: 1,
+    })),
+  });
 });
 
 afterEach(() => {
@@ -97,6 +125,12 @@ const ticked = (...refs: string[]) => ({
 });
 
 describe('POST /api/competitors/sellers/identity/bulk', () => {
+  it('skips a selection with only paused products and queues nothing', async () => {
+    await trackedProductsRepo.setTrackedProductsActive(appDb, ['fixture'], false);
+    expect(await (await post(ticked('111', '222'))).json()).toMatchObject({ queued: 0, skipped: 2 });
+    expect(await queuedRuns()).toEqual([]);
+  });
+
   it('queues one run naming every ticked seller', async () => {
     const res = await post(ticked('111', '222'));
 

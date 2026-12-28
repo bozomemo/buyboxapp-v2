@@ -8,6 +8,7 @@ export type StoreAccount = {
   sellerRef: string;
   name: string | null;
   groupId: string | null;
+  detached?: boolean;
   officialName: string | null;
   storedTax: string | null;
   resolvedTax: string | null;
@@ -18,7 +19,7 @@ export type StoreAccount = {
 export const accountQuery = sql`
   SELECT s.marketplace_code||'::'||s.seller_ref key, s.seller_name name,
     s.marketplace_code "marketplaceCode", s.seller_ref "sellerRef",
-    s.group_id "groupId", s.tax_number "storedTax", i.official_name "officialName", i.tax_number "resolvedTax"
+    s.group_id "groupId", EXISTS(SELECT 1 FROM app_settings a WHERE a.key='brand.identity.detached.'||s.id AND a.value='true') detached, s.tax_number "storedTax", i.official_name "officialName", i.tax_number "resolvedTax"
   FROM competitor_sellers s LEFT JOIN competitor_seller_identities i ON i.competitor_seller_id=s.id`;
 
 export function companyDirectory(accounts: StoreAccount[]) {
@@ -26,7 +27,11 @@ export function companyDirectory(accounts: StoreAccount[]) {
   const byAccount = new Map<string, string>();
   const companies = new Map<string, StoreAccount[]>();
   for (const account of accounts) {
-    const id = account.groupId ? 'group:' + account.groupId : automatic.get(account.key);
+    const id = account.groupId
+      ? 'group:' + account.groupId
+      : account.detached
+        ? undefined
+        : automatic.get(account.key);
     if (!id) continue;
     byAccount.set(account.key, id);
     const members = companies.get(id) ?? [];

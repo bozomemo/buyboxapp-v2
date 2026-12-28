@@ -52,6 +52,8 @@ export interface TrackedProductRow {
   readonly lastOffersHash?: string | null;
   /** When the deep scrape last *looked*, which is not when it last *stored* anything. */
   readonly lastScrapedAt?: number | null;
+  readonly currentSellerCount?: number | null;
+  readonly lastSuccessfulScrapeAt?: number | null;
   /**
    * Whether the last successful look found anyone selling, and when a seller was last seen.
    * `null` means no successful look yet — a third state, not `false`.
@@ -578,6 +580,19 @@ export async function recordTrackedProductLook(
    * nobody is selling, and writing `false` there would turn every network blip into a
    * lost-shelf finding.
    */
+  const offers = look.rows.filter((row) => row.status === 'ok' && row.offeredStock !== 0);
+  const currentSellerCount = offers.some((row) => !row.sellerRef?.trim())
+    ? null
+    : new Set(offers.map((row) => row.sellerRef)).size;
+  const snapshot = (t: TrackedSchema) => ({
+    dailyClaimUntil: null,
+    ...(failed
+      ? {}
+      : {
+          currentSellerCount: sql`case when ${t.lastSuccessfulScrapeAt} > ${look.observedAt} then ${t.currentSellerCount} else ${currentSellerCount} end`,
+          lastSuccessfulScrapeAt: sql`case when ${t.lastSuccessfulScrapeAt} > ${look.observedAt} then ${t.lastSuccessfulScrapeAt} else ${look.observedAt} end`,
+        }),
+  });
   const hasSellers = failed ? null : look.rows.some((row) => row.status === 'ok');
 
   if (changed) {
@@ -589,6 +604,7 @@ export async function recordTrackedProductLook(
       db
         .update(sqliteSchema.trackedProducts)
         .set({
+          ...snapshot(sqliteSchema.trackedProducts),
           lastScrapedAt: sql`max(coalesce(${sqliteSchema.trackedProducts.lastScrapedAt}, 0), ${look.observedAt})`,
           ...(failed ? {} : { lastOffersHash: look.offersHash }),
           ...(hasSellers === null ? {} : { hasSellers }),
@@ -607,6 +623,7 @@ export async function recordTrackedProductLook(
       db
         .update(postgresSchema.trackedProducts)
         .set({
+          ...snapshot(postgresSchema.trackedProducts),
           lastScrapedAt: sql`greatest(coalesce(${postgresSchema.trackedProducts.lastScrapedAt}, 0), ${look.observedAt})`,
           ...(failed ? {} : { lastOffersHash: look.offersHash }),
           ...(hasSellers === null ? {} : { hasSellers }),
@@ -625,6 +642,7 @@ export async function recordTrackedProductLook(
       db
         .update(mysqlSchema.trackedProducts)
         .set({
+          ...snapshot(mysqlSchema.trackedProducts),
           lastScrapedAt: sql`greatest(coalesce(${mysqlSchema.trackedProducts.lastScrapedAt}, 0), ${look.observedAt})`,
           ...(failed ? {} : { lastOffersHash: look.offersHash }),
           ...(hasSellers === null ? {} : { hasSellers }),
@@ -666,7 +684,11 @@ async function recordSellerPresence(appDb: AppDatabase, look: TrackedProductLook
     ),
   ];
   if (refs.length === 0) return;
+  const liveRefs = new Set(
+    look.rows.filter((r) => r.status === 'ok' && r.offeredStock !== 0).map((r) => r.sellerRef),
+  );
   const values = refs.map((sellerRef) => ({
+    lastOfferAt: liveRefs.has(sellerRef) ? look.observedAt : null,
     trackedProductId: look.trackedProductId,
     sellerRef,
     firstSeenAt: look.observedAt,
@@ -683,6 +705,7 @@ async function recordSellerPresence(appDb: AppDatabase, look: TrackedProductLook
             sqliteSchema.trackedProductSellers.sellerRef,
           ],
           set: {
+            lastOfferAt: sql`case when excluded.last_offer_at is not null and (${sqliteSchema.trackedProductSellers.lastOfferAt} is null or excluded.last_offer_at>${sqliteSchema.trackedProductSellers.lastOfferAt}) then excluded.last_offer_at else ${sqliteSchema.trackedProductSellers.lastOfferAt} end`,
             lastSeenAt: sql`max(${sqliteSchema.trackedProductSellers.lastSeenAt}, excluded.last_seen_at)`,
           },
         }),
@@ -696,6 +719,7 @@ async function recordSellerPresence(appDb: AppDatabase, look: TrackedProductLook
             postgresSchema.trackedProductSellers.sellerRef,
           ],
           set: {
+            lastOfferAt: sql`case when excluded.last_offer_at is not null and (${postgresSchema.trackedProductSellers.lastOfferAt} is null or excluded.last_offer_at>${postgresSchema.trackedProductSellers.lastOfferAt}) then excluded.last_offer_at else ${postgresSchema.trackedProductSellers.lastOfferAt} end`,
             lastSeenAt: sql`greatest(${postgresSchema.trackedProductSellers.lastSeenAt}, excluded.last_seen_at)`,
           },
         }),
@@ -705,6 +729,7 @@ async function recordSellerPresence(appDb: AppDatabase, look: TrackedProductLook
         .values(values)
         .onDuplicateKeyUpdate({
           set: {
+            lastOfferAt: sql`case when values(last_offer_at) is not null and (${mysqlSchema.trackedProductSellers.lastOfferAt} is null or values(last_offer_at)>${mysqlSchema.trackedProductSellers.lastOfferAt}) then values(last_offer_at) else ${mysqlSchema.trackedProductSellers.lastOfferAt} end`,
             lastSeenAt: sql`greatest(${mysqlSchema.trackedProductSellers.lastSeenAt}, values(last_seen_at))`,
           },
         }),
@@ -1064,6 +1089,7 @@ export interface TrackedProductQueryOptions {
   readonly searchTermOnly?: boolean;
   /** Products the marketplace itself reports as never rated (`rating_count = 0`). */
   readonly unratedOnly?: boolean;
+  readonly frequency?: 'normal' | 'daily' | undefined;
   /**
    * Products whose last successful look found **nobody selling** — the lost-shelf shortlist.
    *
@@ -1202,6 +1228,8 @@ function buildTrackedWhere(
   if (options.marketplaceCode !== undefined) parts.push(eq(t.marketplaceCode, options.marketplaceCode));
   if (options.categoryRef !== undefined) parts.push(eq(t.categoryRef, options.categoryRef));
   if (options.isActive !== undefined) parts.push(eq(t.isActive, options.isActive));
+  if (options.frequency === 'daily') parts.push(dailyCard(t));
+  if (options.frequency === 'normal') parts.push(sql`${t.isActive} AND NOT ${dailyCard(t)}`);
   if (options.searchTermOnly) {
     parts.push(and(eq(t.viaSearchTerm, true), eq(t.viaBrandRef, false)));
   }
@@ -1840,11 +1868,80 @@ export interface BrandProductsToScrapeQuery {
   readonly limit: number;
 }
 
+export const DAILY_INTERVAL_MS = 86_400_000;
+
+export function scanCadence(p: TrackedProductRow, linked: boolean) {
+  const daily = p.isActive && !p.isFavourite && !linked && p.ratingCount === 0 && p.currentSellerCount === 1;
+  return {
+    frequency: !p.isActive ? 'paused' : daily ? 'daily' : 'normal',
+    nextEligibleAt: daily && p.lastScrapedAt != null ? p.lastScrapedAt + DAILY_INTERVAL_MS : null,
+  } as const;
+}
+
+// This predicate is shared by paging, pass planning, brand walks and the final claim.
+function dailyCard(t: TrackedSchema) {
+  return sql`(${t.isActive} AND coalesce(${t.ratingCount}, -1)=0
+    AND coalesce(${t.currentSellerCount}, -1)=1 AND NOT ${t.isFavourite}
+    AND NOT EXISTS (SELECT 1 FROM brand_product_cards daily_link
+                    WHERE daily_link.tracked_product_id=tracked_products.id))`;
+}
+
+function eligible(t: TrackedSchema, at: number) {
+  return sql`(NOT ${dailyCard(t)} OR ((${t.lastScrapedAt} IS NULL OR ${t.lastScrapedAt} <= ${at - DAILY_INTERVAL_MS})
+    AND (${t.dailyClaimUntil} IS NULL OR ${t.dailyClaimUntil} <= ${at})))`;
+}
+
+// PostgreSQL workers can race a brand walk with a catalogue pass. A short lease
+// covers the request itself and expires even if the process stops mid-fetch.
+export async function claimDailyCard(db: AppDatabase, id: string, at: number) {
+  const where = (t: TrackedSchema) => and(eq(t.id, id), dailyCard(t), eligible(t, at));
+  const update = { dailyClaimUntil: at + 10 * 60_000 };
+  switch (db.dialect) {
+    case 'postgres': {
+      const t = postgresSchema.trackedProducts;
+      return (await db.db.update(t).set(update).where(where(t)).returning({ id: t.id })).length > 0;
+    }
+    case 'sqlite': {
+      const t = sqliteSchema.trackedProducts;
+      return (await db.db.update(t).set(update).where(where(t)).returning({ id: t.id })).length > 0;
+    }
+    case 'mysql': {
+      const t = mysqlSchema.trackedProducts;
+      return (await db.db.update(t).set(update).where(where(t)))[0].affectedRows > 0;
+    }
+  }
+}
+
+export async function cadenceCounts(db: AppDatabase, market: string, at: number) {
+  const fields = (t: TrackedSchema) => ({
+    normal: sql<number>`count(case when not ${dailyCard(t)} then 1 end)`.mapWith(Number),
+    daily: sql<number>`count(case when ${dailyCard(t)} then 1 end)`.mapWith(Number),
+    waiting: sql<number>`count(case when not ${eligible(t, at)} then 1 end)`.mapWith(Number),
+  });
+  const where = (t: TrackedSchema) => and(eq(t.marketplaceCode, market), eq(t.isActive, true));
+  const rows = await withDialect(db, {
+    sqlite: (d) => {
+      const t = sqliteSchema.trackedProducts;
+      return d.select(fields(t)).from(t).where(where(t));
+    },
+    postgres: (d) => {
+      const t = postgresSchema.trackedProducts;
+      return d.select(fields(t)).from(t).where(where(t));
+    },
+    mysql: (d) => {
+      const t = mysqlSchema.trackedProducts;
+      return d.select(fields(t)).from(t).where(where(t));
+    },
+  });
+  return rows[0] ?? { normal: 0, daily: 0, waiting: 0 };
+}
+
 function brandToScrapeWhere(t: TrackedSchema, query: BrandProductsToScrapeQuery) {
   return and(
     eq(t.marketplaceCode, query.marketplaceCode),
     eq(t.watchedBrandId, query.watchedBrandId),
     eq(t.isActive, true),
+    eligible(t, query.notScrapedSinceMs),
     or(isNull(t.lastScrapedAt), lt(t.lastScrapedAt, query.notScrapedSinceMs)),
   );
 }
@@ -1962,6 +2059,7 @@ function toScrapeWhere(t: TrackedSchema, c: { readonly id: AnyColumn }, query: P
   return and(
     eq(t.marketplaceCode, query.marketplaceCode),
     eq(t.isActive, true),
+    eligible(t, query.notScrapedSinceMs),
     or(isNull(t.lastScrapedAt), lt(t.lastScrapedAt, query.notScrapedSinceMs)),
     query.onlyListed ? or(isNotNull(c.id), eq(t.isFavourite, true)) : undefined,
   );
@@ -2016,8 +2114,14 @@ export async function listProductsToScrape(
 export async function countActiveTrackedProducts(
   appDb: AppDatabase,
   marketplaceCode: string,
+  at?: number,
 ): Promise<number> {
-  const where = (t: TrackedSchema) => and(eq(t.marketplaceCode, marketplaceCode), eq(t.isActive, true));
+  const where = (t: TrackedSchema) =>
+    and(
+      eq(t.marketplaceCode, marketplaceCode),
+      eq(t.isActive, true),
+      at == null ? undefined : eligible(t, at),
+    );
   return withDialect(appDb, {
     sqlite: async (db) =>
       Number(

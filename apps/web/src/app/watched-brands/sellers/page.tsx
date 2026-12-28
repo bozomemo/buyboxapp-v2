@@ -29,6 +29,7 @@ export default async function BrandSellersPage({
         cohort={selected}
         scope={{
           all: scope === 'all',
+          linked: scope === 'linked',
           brand: typeof brand === 'string' ? brand : undefined,
           market: typeof market === 'string' ? market : undefined,
         }}

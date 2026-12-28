@@ -75,6 +75,7 @@ export {
 } from './reliability/retry.js';
 
 // Trendyol
+export { createPlaywrightFetcher } from './trendyol/public-page/playwright-fetch.js';
 export { TrendyolAdapter, TrendyolApiError } from './trendyol/adapter.js';
 export {
   TrendyolCredentialsSchema,

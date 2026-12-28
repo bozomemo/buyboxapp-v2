@@ -117,7 +117,11 @@ async function getHandler(request: Request) {
   const sellerRef = optionalString(params, 'sellerRef');
   const noSellerOnly = params.get('noSellerOnly') === 'true';
 
+  const frequency = params.get('frequency');
+  const normalizedFrequency: 'daily' | 'normal' | undefined =
+    frequency === 'daily' || frequency === 'normal' ? frequency : undefined;
   const filters = {
+    frequency: normalizedFrequency,
     linkedBrandAt: Date.now(),
     watchedBrandId: optionalString(params, 'watchedBrandId'),
     marketplaceCode: optionalString(params, 'marketplaceCode'),
@@ -232,6 +236,7 @@ async function getHandler(request: Request) {
       // below stays the bare brand: the grid's own Marka column and the brand filter read it.
       label: withBrand(row.label, row.brandName),
       isActive: row.isActive,
+      ...trackedProductsRepo.scanCadence(row, links.has(row.id)),
       addedAt: row.addedAt,
       watchedBrandId: row.watchedBrandId ?? null,
       brandName: row.brandName ?? null,

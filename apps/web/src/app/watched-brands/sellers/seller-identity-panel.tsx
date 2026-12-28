@@ -44,6 +44,7 @@ export interface SellerIdentityPanelProps {
   readonly marketplaceCode: string;
   readonly sellerRef: string;
   readonly sellerName: string;
+  readonly canResolve?: boolean;
   readonly onClose: () => void;
 }
 
@@ -81,6 +82,7 @@ export function SellerIdentityPanel({
   sellerRef,
   sellerName,
   mersis,onProfileSaved,
+  canResolve = true,
   onClose,
 }: SellerIdentityPanelProps) {
   const [data, setData] = useState<IdentityResponse | null>(null);
@@ -194,7 +196,7 @@ export function SellerIdentityPanel({
           </p>
         </div>
         <div className="flex gap-2">
-          <Button variant="secondary" size="sm" type="button" onClick={() => void resolve()} disabled={pending}>
+          <Button variant="secondary" size="sm" type="button" onClick={() => void resolve()} disabled={pending || !canResolve} title={!canResolve ? 'Güncel teklif doğrulanınca kimlik sorgulanabilir' : undefined}>
             {pending ? 'Çözülüyor…' : identity ? 'Yeniden çöz' : 'Kimliği çöz'}
           </Button>
           {identity && (

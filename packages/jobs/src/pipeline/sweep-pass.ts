@@ -44,7 +44,11 @@ export interface SweepPassOptions {
   readonly eventCodes: { readonly started: string; readonly completed: string; readonly halted: string };
   /** Used in event messages, e.g. "Tracked-product sweep" / "Listings sweep". */
   readonly passNoun: string;
-  readonly countCandidates: (appDb: JobContext['appDb'], marketplaceCode: string) => Promise<number>;
+  readonly countCandidates: (
+    appDb: JobContext['appDb'],
+    marketplaceCode: string,
+    at: number,
+  ) => Promise<number>;
 }
 
 async function notePassEvent(
@@ -86,10 +90,10 @@ async function openOrResumePass(
 
   // Nothing to read, nothing to open (review 2026-11-25 O12/O13): a marketplace with no products
   // opened and closed a pass every minute — two events a minute and a pass number counting up.
-  const plannedCount = await options.countCandidates(ctx.appDb, marketplaceCode);
+  const startedAt = ctx.clock.nowMs();
+  const plannedCount = await options.countCandidates(ctx.appDb, marketplaceCode, startedAt);
   if (plannedCount === 0) return null;
 
-  const startedAt = ctx.clock.nowMs();
   const pass: trackedProductsRepo.TrackedScrapePassRow = {
     id: newId(),
     marketplaceCode,
@@ -191,6 +195,7 @@ export async function runSweepPass(
     }
 
     const result = await scrapeTrackedProducts(ctx, marketplaceCode, source, {
+      automatic: true,
       ids: chunk.map((product) => product.id),
       concurrency: payload.concurrency,
       // One counter across every chunk of the pass, and a denominator that is the candidate set

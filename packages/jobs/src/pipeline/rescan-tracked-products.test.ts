@@ -139,6 +139,19 @@ describe('RescanTrackedProducts', () => {
     return result;
   }
 
+  it('allows an operator to immediately recheck a daily card and restores normal cadence on a second seller', async () => {
+    await seedTracked('daily');
+    await trackedProductsRepo.setTrackedProductRating(db.appDb, 'daily', 0, null);
+    const { source, calls } = fakeSource(() =>
+      calls.length === 1 ? [offer()] : [offer(), offer({ rank: 2, sellerRef: 'second' })],
+    );
+    await run(source, { trackedProductIds: ['daily'] });
+    expect((await trackedProductsRepo.cadenceCounts(db.appDb, 'trendyol', NOW)).waiting).toBe(1);
+    await run(source, { trackedProductIds: ['daily'] });
+    expect(calls).toHaveLength(2);
+    expect((await trackedProductsRepo.cadenceCounts(db.appDb, 'trendyol', NOW)).normal).toBe(1);
+  });
+
   it('reads exactly the selected products and leaves the rest of the catalogue alone', async () => {
     await seedTracked('t-a');
     await seedTracked('t-b');

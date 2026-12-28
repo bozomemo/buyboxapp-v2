@@ -1,16 +1,21 @@
 'use client';
+import { LaneSortHeader } from '@/components/native-table/lane-sort-header';
+import { pickLane, type Basis, type LaneSort } from '@/components/native-table/lane-sort';
+import sortCss from '@/components/native-table/lane-sort.module.css';
 import { NativeTable } from '@/components/native-table/native-table';
 import { DateFilter } from '@/components/brand-date/date-filter';
 import { recent, bounds } from '@/components/brand-date/dates';
 
+import { foldSearch } from '@/lib/search';
 import { Help } from '@/components/field-help';
 import Link from 'next/link';
-import { createContext, useContext, useCallback, useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type ColumnDef, Pagination, usePagedRows } from '@/components/table';
 import {
   Ago,
   Button,
   Chip,
+  TextInput,
   ErrorState,
   LoadingState,
   PageHeader,
@@ -26,7 +31,15 @@ import { PermissionFieldset } from '@/lib/permissions';
 import { PolicyQuickDecision } from './policy-quick-decision';
 import { SellerIdentityPanel } from './seller-identity-panel';
 
+const matchLabels = { manual: 'Manuel', tax: 'VKN', title: 'Unvan' };
+type Filter =
+  'all' | 'trendyol' | 'hepsiburada' | 'joined' | 'inactive' | 'unmatched' | 'missing' | 'matched';
+const statusLabels = { active: 'Aktif', passive: 'Pasif', unknown: 'Belirsiz' };
+type OfferStatus = keyof typeof statusLabels;
 interface Seller {
+  presence?: { status: OfferStatus; offerCount: number; lastOfferAt: number | null };
+  matchKind?: keyof typeof matchLabels | null;
+  activity?: { joined: boolean; inactive: boolean; hours: number } | null;
   logo?: string | null;
   mersis?: string | null;
 
@@ -95,6 +108,8 @@ function SellerLogo({ data }: { data: Seller }) {
   const urls = (data?.members ?? (data ? [data] : [])).flatMap((s) => (s.logo ? [s.logo] : []));
   return urls.length ? (
     <img
+      loading="lazy"
+      referrerPolicy="no-referrer"
       src={urls[0]}
       alt={(data?.sellerName ?? '') + ' mağaza logosu'}
       width={32}
@@ -112,6 +127,7 @@ function SellerLogo({ data }: { data: Seller }) {
 }
 function columnKind(id: ColumnId) {
   const numeric = [
+    'offerCount',
     'productCount',
     'observationCount',
     'buyboxCount',
@@ -119,11 +135,47 @@ function columnKind(id: ColumnId) {
     'cheapestCount',
     'deviation',
   ].includes(id);
-  const date = id === 'firstSeenAt' || id === 'lastSeenAt';
+  const date = id === 'lastOfferAt' || id === 'firstSeenAt' || id === 'lastSeenAt';
   return date ? 'date' : numeric ? 'number' : 'text';
+}
+function splitColumn(id: ColumnId) {
+  return id !== 'sellerName' && id !== 'officialName' && id !== 'matched';
+}
+function extremes(id: ColumnId): [string, string] | undefined {
+  if (id === 'priceRange') return ['En düşük fiyat', 'En yüksek fiyat'];
+  if (id === 'identity') return ['Çözülmeyen öncelikli', 'Çözülen öncelikli'];
+  if (columnKind(id) === 'date') return ['En eski tarih', 'En yeni tarih'];
+  if (columnKind(id) === 'text') return ['Alfabetik ilk', 'Alfabetik son'];
+}
+function sortSource(id: ColumnId, data: Seller, basis: Basis) {
+  return pickLane(
+    data.members ?? [data],
+    basis,
+    (s) => s.marketplaceCode,
+    (s) => {
+      if (id === 'offerCount' && s.presence?.status === 'unknown') return null;
+      if (id === 'identity') return Number(!!s.identity);
+      if (id === 'priceRange') {
+        if (s.minPrice == null) return null;
+        return Number(basis === 'max' ? (s.maxPrice ?? s.minPrice) : s.minPrice);
+      }
+      const value = cellValue(id, s);
+      return value instanceof Date ? value.getTime() : (value ?? null);
+    },
+  );
 }
 function cellValue(id: ColumnId, s: Seller) {
   switch (id) {
+    case 'status':
+      return statusLabels[s.presence?.status ?? 'unknown'];
+    case 'offerCount':
+      return s.presence?.offerCount ?? 0;
+    case 'lastOfferAt':
+      return s.presence?.lastOfferAt == null ? null : new Date(s.presence.lastOfferAt);
+    case 'officialName':
+      return s.identity?.officialName ?? '';
+    case 'matched':
+      return s.matchKind ? matchLabels[s.matchKind] : 'Eşleşmedi';
     case 'sellerName':
       return [s.sellerName, s.sellerRef, s.groupName, s.operatorNote].filter(Boolean).join(' ');
     case 'marketplace':
@@ -166,6 +218,11 @@ const VERDICT_TONE: Record<'authorised' | 'blocked' | 'undefined', Tone> = {
 };
 
 type ColumnId =
+  | 'status'
+  | 'offerCount'
+  | 'lastOfferAt'
+  | 'officialName'
+  | 'matched'
   | 'sellerName'
   | 'verdict'
   | 'marketplace'
@@ -181,9 +238,14 @@ type ColumnId =
   | 'identity';
 
 const COLUMN_DEFS: ColumnDef<ColumnId>[] = [
-  { id: 'sellerName', label: 'Satıcı', defaultWidth: 220 },
+  { id: 'sellerName', label: 'Satıcı adı', defaultWidth: 188 },
+  { id: 'officialName', label: 'Cari adı', defaultWidth: 240 },
+  { id: 'marketplace', label: 'Pazaryeri', defaultWidth: 126, hiddenByDefault: false },
+  { id: 'status', label: 'Durum', defaultWidth: 112 },
+  { id: 'offerCount', label: 'Güncel teklif', defaultWidth: 136 },
+  { id: 'lastOfferAt', label: 'Son teklif', defaultWidth: 166 },
+  { id: 'matched', label: 'Eşleşme', defaultWidth: 115 },
   { id: 'verdict', label: 'Politika', defaultWidth: 128 },
-  { id: 'marketplace', label: 'Pazaryeri', defaultWidth: 100, hiddenByDefault: false },
   { id: 'productCount', label: 'Ürün', defaultWidth: 80 },
   { id: 'observationCount', label: 'Teklif', defaultWidth: 80, hiddenByDefault: true },
   { id: 'buyboxCount', label: 'Buybox', defaultWidth: 110 },
@@ -242,6 +304,29 @@ function renderSellerCell(
   onPolicyChanged: () => void,
 ): React.ReactNode {
   switch (id) {
+    case 'status': {
+      const state = s.presence?.status ?? 'unknown';
+      return <Chip tone={state === 'active' ? 'ok' : 'neutral'}>{statusLabels[state]}</Chip>;
+    }
+    case 'offerCount':
+      return s.presence?.status === 'unknown' ? '—' : formatNumber(s.presence?.offerCount ?? 0);
+    case 'lastOfferAt':
+      return s.presence?.lastOfferAt == null ? '—' : formatDateTime(s.presence.lastOfferAt);
+    case 'officialName':
+      return (
+        <div
+          className="whitespace-normal break-words leading-snug"
+          title={s.identity?.officialName ?? undefined}
+        >
+          {s.identity?.officialName || '—'}
+        </div>
+      );
+    case 'matched':
+      return (
+        <Chip tone={s.matchKind ? 'ok' : 'neutral'}>
+          {s.matchKind ? matchLabels[s.matchKind] : 'Eşleşmedi'}
+        </Chip>
+      );
     case 'sellerName':
       return (
         <>
@@ -372,7 +457,16 @@ function renderSellerCell(
           ✓ Kimlik
         </Button>
       ) : (
-        <Button variant="secondary" size="sm" type="button" onClick={() => onResolveIdentity(s)}>
+        <Button
+          variant="secondary"
+          size="sm"
+          type="button"
+          disabled={s.presence?.status !== 'active'}
+          title={
+            s.presence?.status !== 'active' ? 'Güncel teklif doğrulanınca kimlik sorgulanabilir' : undefined
+          }
+          onClick={() => onResolveIdentity(s)}
+        >
           Kimlik
         </Button>
       );
@@ -397,6 +491,9 @@ export function BrandSellersClient() {
   const [range, setRange] = useState(() => recent());
   const { sinceMs, untilMs } = bounds(range);
   const [marketplaceCode, setMarketplaceCode] = useState('');
+  const [offerFilter, setOfferFilter] = useState<OfferStatus | ''>('');
+  const [filter, setFilter] = useState<Filter>('all');
+  const [search, setSearch] = useState('');
   const [scope, setScope] = useState(''); // '' | `group:<id>` | `brand:<id>`
   const [report, setReport] = useState<Report | null>(null);
   /** The seller whose identity panel is open, or `null`. One at a time — see the panel. */
@@ -409,7 +506,9 @@ export function BrandSellersClient() {
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  const requestId = useRef(0);
   const load = useCallback(() => {
+    const id = ++requestId.current;
     setLoading(true);
     setError(null);
     const params = new URLSearchParams({ sinceMs: String(sinceMs), untilMs: String(untilMs) });
@@ -418,12 +517,23 @@ export function BrandSellersClient() {
     if (scope.startsWith('brand:')) params.set('watchedBrandId', scope.slice('brand:'.length));
     fetch(`/api/brand-reports/sellers?${params}`)
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error('Rapor yüklenemedi.'))))
-      .then((data: Report) => setReport(data))
-      .catch((e: Error) => setError(e.message))
-      .finally(() => setLoading(false));
+      .then((data: Report) => {
+        if (id === requestId.current) setReport(data);
+      })
+      .catch((e: Error) => {
+        if (id === requestId.current) setError(e.message);
+      })
+      .finally(() => {
+        if (id === requestId.current) setLoading(false);
+      });
   }, [untilMs, sinceMs, marketplaceCode, scope]);
 
   useEffect(load, [load]);
+  useEffect(() => {
+    setSelected(new Set());
+    setFilter('all');
+    setOfferFilter('');
+  }, [sinceMs, untilMs, scope, marketplaceCode]);
 
   function changeSelection(keys: string[], checked: boolean) {
     setSelected((prev) => {
@@ -460,6 +570,7 @@ export function BrandSellersClient() {
         queued?: number;
         alreadyResolved?: number;
         missing?: number;
+        skipped?: number;
       };
       if (!res.ok) {
         setActionError(data.error ?? 'Kimlik çözümü kuyruğa alınamadı.');
@@ -475,6 +586,8 @@ export function BrandSellersClient() {
       if ((data.alreadyResolved ?? 0) > 0) {
         parts.push(`${formatNumber(data.alreadyResolved ?? 0)} satıcının kimliği zaten çözülmüştü.`);
       }
+      if (data.skipped)
+        parts.push(`${formatNumber(data.skipped)} mağazada güncel teklif doğrulanamadı, sorgu yapılmadı.`);
       if ((data.missing ?? 0) > 0) parts.push(`${formatNumber(data.missing ?? 0)} satıcı bulunamadı.`);
       setNotice(parts.join(' '));
     } catch {
@@ -518,6 +631,34 @@ export function BrandSellersClient() {
     }
   }
 
+  const stores = report?.sellers ?? [];
+  const passes = (s: Seller, kind: Filter): boolean => {
+    switch (kind) {
+      case 'all':
+        return true;
+      case 'unmatched':
+        return !s.matchKind;
+      case 'matched':
+        return !!s.matchKind;
+      case 'missing':
+        return !s.identity?.officialName;
+      case 'joined':
+        return !!s.activity?.joined;
+      case 'inactive':
+        return !!s.activity?.inactive;
+      default:
+        return s.marketplaceCode === kind;
+    }
+  };
+  const stats: [Filter, string][] = [
+    ['all', 'Tüm mağazalar'],
+    ['trendyol', 'Trendyol'],
+    ['hepsiburada', 'Hepsiburada'],
+    ['joined', 'Yeni satıcılar'],
+    ['inactive', 'Pasife geçenler'],
+    ['unmatched', 'Eşleşmeyenler'],
+    ['missing', 'Kimliği eksik'],
+  ];
   const companies = useMemo(() => {
     const groups = new Map<string, Seller[]>();
     for (const s of report?.sellers ?? []) {
@@ -526,18 +667,35 @@ export function BrandSellersClient() {
       group.push(s);
       groups.set(key, group);
     }
-    return [...groups.values()].flatMap((group) => {
-      if (new Set(group.map((s) => s.marketplaceCode)).size < 2) return group;
-      const members = [...group].sort(
-        (a, b) => Number(b.marketplaceCode === 'trendyol') - Number(a.marketplaceCode === 'trendyol'),
-      );
-      return [{ ...members[0]!, members }];
-    });
-  }, [report]);
+    const term = foldSearch(search.trim());
+    return [...groups.values()]
+      .filter(
+        (group) =>
+          !term ||
+          group.some((s) =>
+            foldSearch(
+              [s.sellerName, s.sellerRef, s.identity?.officialName, s.vkn, s.groupName].join(' '),
+            ).includes(term),
+          ),
+      )
+      .flatMap((membersInGroup) => {
+        const group = membersInGroup.filter(
+          (s) => passes(s, filter) && (!offerFilter || (s.presence?.status ?? 'unknown') === offerFilter),
+        );
+        if (new Set(group.map((s) => s.marketplaceCode)).size < 2) return group;
+        const members = [...group].sort(
+          (a, b) => Number(b.marketplaceCode === 'trendyol') - Number(a.marketplaceCode === 'trendyol'),
+        );
+        return [{ ...members[0]!, members }];
+      });
+  }, [report, filter, search, offerFilter]);
   const picked = report?.sellers.filter((s) => selected.has(sellerKey(s))) ?? [];
   const ty = picked.find((s) => s.marketplaceCode === 'trendyol');
   const hb = picked.find((s) => s.marketplaceCode === 'hepsiburada');
-  const paired = !!ty?.groupId && ty.groupId === hb?.groupId;
+  const paired =
+    !!ty &&
+    !!hb &&
+    (ty.groupId ? ty.groupId === hb.groupId : !!ty.autoKey && !hb.groupId && hb.autoKey === ty.autoKey);
   async function matchSelected() {
     if (!ty || !hb || picked.length !== 2) return;
     setBusy(true);
@@ -550,6 +708,8 @@ export function BrandSellersClient() {
       });
       if (!res.ok) throw Error((await res.json()).error ?? 'Eşleştirme kaydedilemedi.');
       setSelected(new Set());
+      setSearch('');
+      setFilter(paired ? 'unmatched' : 'matched');
       load();
     } catch (e) {
       setActionError(e instanceof Error ? e.message : 'Eşleştirme kaydedilemedi.');
@@ -558,9 +718,14 @@ export function BrandSellersClient() {
     }
   }
   const pagedCompanies = usePagedRows(companies, {
-    resetKey: JSON.stringify([scope, marketplaceCode, sinceMs, untilMs]),
+    resetKey: JSON.stringify([scope, marketplaceCode, sinceMs, untilMs, filter, search]),
   });
-  function sellerCell(id: ColumnId, data: Seller) {
+  const [sort, setSort] = useState<LaneSort | null>(null);
+  function changeSort(next: LaneSort | null) {
+    setSort(next);
+    pagedCompanies.setPage(0);
+  }
+  function sellerCell(id: ColumnId, data: Seller, source?: Seller) {
     const draw = (s: Seller) =>
       renderSellerCell(
         id,
@@ -571,14 +736,33 @@ export function BrandSellersClient() {
         scope.startsWith('brand:') ? scope.slice(6) : null,
         load,
       );
-    if (!data.members || id === 'sellerName') return draw(data);
+    const marker = (s: Seller) =>
+      s === source
+        ? {
+            'data-sort-source': true,
+            'data-market-tag':
+              columnKind(id) === 'number'
+                ? ({ trendyol: 'TY', hepsiburada: 'HB' } as Record<string, string>)[s.marketplaceCode]
+                : undefined,
+            className: sortCss.source,
+            role: 'group',
+            'aria-label': 'Sıralamayı belirleyen değer, ' + labelOf(MARKETPLACE_LABELS, s.marketplaceCode),
+          }
+        : undefined;
+    if (!data.members) return source ? <div {...marker(data)}>{draw(data)}</div> : draw(data);
+    if (id === 'officialName') {
+      const titles = Array.from(new Set(data.members.map((m) => m.identity?.officialName).filter(Boolean)));
+      return <div className="whitespace-normal break-words leading-snug">{titles.join(' / ') || '—'}</div>;
+    }
+    if (!splitColumn(id)) return draw(data);
     return (
       <div>
         {data.members.map((s) => (
           <div
             key={sellerKey(s)}
+            {...marker(s)}
             style={{
-              height: 46,
+              minHeight: 46,
               display: 'flex',
               alignItems: 'center',
               borderBottom: '1px solid var(--color-border)',
@@ -587,9 +771,13 @@ export function BrandSellersClient() {
             {id === 'marketplace' ? (
               <Link
                 title={s.sellerName}
+                className="inline-flex gap-1 items-center flex-wrap"
                 href={sellerHref(s, sinceMs, untilMs, scope.startsWith('brand:') ? scope.slice(6) : null)}
               >
                 {draw(s)}
+                {s.sellerName !== data.sellerName && (
+                  <span className="text-xs text-(--color-muted)">{s.sellerName}</span>
+                )}
               </Link>
             ) : (
               draw(s)
@@ -645,7 +833,7 @@ export function BrandSellersClient() {
                   .filter((b) => b.groupId === g.id)
                   .map((b) => (
                     <option key={b.id} value={`brand:${b.id}`}>
-                      {b.label}
+                      {b.label} · {labelOf(MARKETPLACE_LABELS, b.marketplaceCode)}
                     </option>
                   ))}
               </optgroup>
@@ -669,6 +857,35 @@ export function BrandSellersClient() {
             ]}
           />
         </div>
+        {report && (
+          <div className="text-sm">
+            <span
+              className="mb-1 block text-(--color-muted)"
+              title="Tüm aktif ürünlerin son kontrolleri esas alınır. Hata veya yetersiz veri varsa durum belirsizdir."
+            >
+              Güncel teklif durumu
+            </span>
+            <SegmentedFilter
+              label="Güncel teklif durumu"
+              value={offerFilter}
+              onChange={(value) => {
+                setOfferFilter(value);
+                setSelected(new Set());
+              }}
+              options={[
+                { value: '', label: 'Hepsi' },
+                ...(Object.keys(statusLabels) as OfferStatus[]).map((value) => ({
+                  value,
+                  label:
+                    statusLabels[value] +
+                    ' (' +
+                    formatNumber(stores.filter((s) => (s.presence?.status ?? 'unknown') === value).length) +
+                    ')',
+                })),
+              ]}
+            />
+          </div>
+        )}
       </div>
 
       {/* Loading and error never share a line (§3.2): the first request has nothing to fall back
@@ -680,6 +897,40 @@ export function BrandSellersClient() {
 
       {report && (
         <>
+          <div
+            className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7"
+            aria-label="Satıcı göstergeleri"
+          >
+            {stats.map(([k, label]) => (
+              <Button
+                key={k}
+                type="button"
+                variant="secondary"
+                title={
+                  k === 'inactive'
+                    ? 'Dönemde en az 24 saat satışta olan ve bugün aktif teklifi kalmadığı doğrulanan mağazalar'
+                    : undefined
+                }
+                aria-pressed={filter === k}
+                onClick={() => {
+                  setFilter(filter === k ? 'all' : k);
+                  setSearch('');
+                  setSelected(new Set());
+                }}
+                className="!h-auto !min-w-0 !items-start !flex-col gap-1 !whitespace-normal !rounded-xl !p-3 text-left aria-pressed:!border-(--color-accent) aria-pressed:!bg-(--color-hover)"
+              >
+                <span className="text-xs text-(--color-muted)">{label}</span>
+                <span
+                  className={
+                    'text-xl tabular-nums font-semibold ' +
+                    (k === 'joined' ? 'text-(--color-ok)' : k === 'inactive' ? 'text-(--color-warning)' : '')
+                  }
+                >
+                  {formatNumber(stores.filter((s) => passes(s, k)).length)}
+                </span>
+              </Button>
+            ))}
+          </div>
           {error && <StatusBanner ok={false} message={error} />}
           {loading && (
             <p aria-live="polite" className="text-sm text-(--color-muted)">
@@ -775,6 +1026,7 @@ export function BrandSellersClient() {
                   marketplaceCode={identitySeller.marketplaceCode}
                   sellerRef={identitySeller.sellerRef}
                   sellerName={identitySeller.sellerName}
+                  canResolve={identitySeller.presence?.status === 'active'}
                   mersis={identitySeller.mersis}
                   onProfileSaved={() => {
                     setIdentitySeller(null);
@@ -799,6 +1051,16 @@ export function BrandSellersClient() {
                 <PermissionFieldset permission="catalogue.manage">
                   <div className="flex flex-wrap items-center gap-2 text-sm">
                     <span>{formatNumber(selected.size)} satıcı seçildi</span>
+                    {picked.length === 2 && ty && hb && (
+                      <span className="text-xs text-(--color-muted)">
+                        {ty.sellerName} (Trendyol) · {hb.sellerName} (Hepsiburada)
+                      </span>
+                    )}
+                    {picked.length === 2 && ty?.vkn && hb?.vkn && ty.vkn !== hb.vkn && !paired && (
+                      <span role="alert" className="text-(--color-warning)">
+                        VKN’ler farklı. Eşleştirmeden önce cari bilgilerini kontrol edin.
+                      </span>
+                    )}
                     {ty && hb && picked.length === 2 && selected.size === 2 && (
                       <Button
                         type="button"
@@ -807,7 +1069,7 @@ export function BrandSellersClient() {
                         disabled={busy}
                         onClick={() => void matchSelected()}
                       >
-                        {paired ? 'Eşleşmeyi kaldır' : 'Aynı firma olarak işaretle'}
+                        {paired ? 'Eşleşmeyi kaldır' : 'Satıcı eşleştir'}
                       </Button>
                     )}
                     <Button
@@ -831,7 +1093,47 @@ export function BrandSellersClient() {
                 </PermissionFieldset>
               )}
 
-              <div className="flex items-center justify-end gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="min-w-60 flex-1">
+                  <TextInput
+                    aria-label="Satıcı veya cari ara"
+                    value={search}
+                    placeholder="Satıcı, cari adı veya VKN ara"
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  aria-pressed={filter === 'matched'}
+                  onClick={() => {
+                    setSelected(new Set());
+                    setFilter(filter === 'matched' ? 'all' : 'matched');
+                  }}
+                >
+                  {filter === 'matched' ? 'Tümünü göster' : 'Eşleşenler'}
+                </Button>
+                {!(ty && hb && selected.size === 2) && (
+                  <PermissionFieldset permission="catalogue.manage">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setFilter('unmatched');
+                        setSelected(new Set());
+                        setSearch('');
+                      }}
+                    >
+                      Satıcı eşleştir
+                    </Button>
+                  </PermissionFieldset>
+                )}
+                <Help
+                  label="Satıcı eşleştirme ve durumlar"
+                  text="Bir Trendyol ve bir Hepsiburada mağazası seçerek eşleştirin. Yeni satıcı dönem başında yokken sonunda aktiftir. Pasife geçenler dönem içinde en az 24 saat teklif veren ve bugün son başarılı kontrolde artık görünmeyen mağazalardır. İlk görülme, ilk kayıt zamanıdır. Piyasa sapması, dönem ortalamalarının kart PSF’sine göre farkıdır."
+                />
                 <Button variant="secondary" size="sm" type="button" onClick={() => void exportIdentities()}>
                   Kimlikleri Excel&apos;e aktar
                 </Button>
@@ -842,24 +1144,41 @@ export function BrandSellersClient() {
                   onClick={() =>
                     downloadCsv(
                       'marka-saticilari.csv',
-                      report.sellers.map((s) => ({
-                        Satıcı: s.sellerName,
-                        'Satıcı Kodu': s.sellerRef,
-                        Pazaryeri: s.marketplaceCode,
-                        Firma: s.groupName ?? '',
-                        Ürün: s.productCount,
-                        Teklif: s.observationCount,
-                        Buybox: s.buyboxCount,
-                        'Buybox %': (s.buyboxRate * 100).toFixed(1),
-                        'Buybox Payı %': s.buyboxSharePct.toFixed(1),
-                        'En Ucuz': s.cheapestCount,
-                        'En Ucuz %': (s.cheapestRate * 100).toFixed(1),
-                        'Piyasa Sapması %': s.avgDeviationPct?.toFixed(2) ?? '',
-                        'Min Fiyat': kurusToDecimal(s.minPrice),
-                        'Max Fiyat': kurusToDecimal(s.maxPrice),
-                        'İlk Görülme': formatDateTime(s.firstSeenAt),
-                        'Son Görülme': formatDateTime(s.lastSeenAt),
-                      })),
+                      companies
+                        .flatMap((c) => c.members ?? [c])
+                        .map((s) => ({
+                          Satıcı: s.sellerName,
+                          'Cari adı': s.identity?.officialName ?? '',
+                          'Güncel durum': statusLabels[s.presence?.status ?? 'unknown'],
+                          'Güncel teklif':
+                            s.presence?.status === 'unknown' ? '' : (s.presence?.offerCount ?? 0),
+                          'Son teklif':
+                            s.presence?.lastOfferAt == null ? '' : formatDateTime(s.presence.lastOfferAt),
+                          'Dönem durumu': s.activity?.inactive
+                            ? 'Pasife geçti'
+                            : s.activity?.joined
+                              ? 'Yeni'
+                              : '',
+                          'Satışta görüldüğü saat': s.activity
+                            ? s.activity.hours.toLocaleString('tr-TR', { maximumFractionDigits: 2 })
+                            : '',
+                          Eşleşme: s.matchKind ? matchLabels[s.matchKind] : 'Eşleşmedi',
+                          'Satıcı Kodu': s.sellerRef,
+                          Pazaryeri: s.marketplaceCode,
+                          Firma: s.groupName ?? '',
+                          Ürün: s.productCount,
+                          Teklif: s.observationCount,
+                          Buybox: s.buyboxCount,
+                          'Buybox %': (s.buyboxRate * 100).toFixed(1),
+                          'Buybox Payı %': s.buyboxSharePct.toFixed(1),
+                          'En Ucuz': s.cheapestCount,
+                          'En Ucuz %': (s.cheapestRate * 100).toFixed(1),
+                          'Piyasa Sapması %': s.avgDeviationPct?.toFixed(2) ?? '',
+                          'Min Fiyat': kurusToDecimal(s.minPrice),
+                          'Max Fiyat': kurusToDecimal(s.maxPrice),
+                          'İlk Görülme': formatDateTime(s.firstSeenAt),
+                          'Son Görülme': formatDateTime(s.lastSeenAt),
+                        })),
                     )
                   }
                 >
@@ -867,10 +1186,17 @@ export function BrandSellersClient() {
                 </Button>
               </div>
 
+              {companies.length === 0 && stores.length > 0 && <p role="status">Filtreye uyan mağaza yok.</p>}
+              {filter === 'unmatched' && (
+                <span className="text-xs text-(--color-muted)" role="status">
+                  Eşleştirmek için bir Trendyol ve bir Hepsiburada mağazası seçin.
+                </span>
+              )}
               <Selection.Provider value={{ selected, change: changeSelection }}>
                 <NativeTable
                   name="Marka satıcıları"
                   gridId="brand-sellers"
+                  sorting={{ sort, change: setSort }}
                   legacyKey="brandSellers.columns"
                   pagination={pagedCompanies}
                   pageSelection={(keys) => {
@@ -901,9 +1227,25 @@ export function BrandSellersClient() {
                           data-column={id}
                           data-kind={columnKind(id)}
                           data-hidden={id !== 'marketplace' && hiddenByDefault}
-                          style={{ width: id === 'verdict' ? 220 : (defaultWidth ?? 150) }}
+                          style={{
+                            width:
+                              id === 'verdict'
+                                ? 220
+                                : Math.max(defaultWidth ?? 150, splitColumn(id) ? 165 : 0),
+                          }}
                         >
-                          {label}
+                          {splitColumn(id) ? (
+                            <LaneSortHeader
+                              id={id}
+                              label={label}
+                              extremes={extremes(id)}
+                              sort={sort}
+                              title={id === 'priceRange' ? 'Fiyat aralığı · Pazaryerinde alt fiyat' : label}
+                              change={changeSort}
+                            />
+                          ) : (
+                            label
+                          )}
                         </th>
                       ))}
                     </tr>
@@ -919,6 +1261,8 @@ export function BrandSellersClient() {
                         </td>
                         {COLUMN_DEFS.map(({ id }) => {
                           const raw = cellValue(id, data);
+                          const sorting = sort?.id === id && splitColumn(id);
+                          const source = sorting && sort.basis ? sortSource(id, data, sort.basis) : undefined;
                           const value =
                             data.members && columnKind(id) === 'text'
                               ? data.members.map((s) => cellValue(id, s)).join(' ')
@@ -926,8 +1270,12 @@ export function BrandSellersClient() {
                                 ? raw.getTime()
                                 : raw;
                           return (
-                            <td key={id} data-value={value ?? ''}>
-                              {sellerCell(id, data)}
+                            <td
+                              key={id}
+                              data-value={value ?? ''}
+                              data-sort-value={source?.value ?? (sorting ? '' : undefined)}
+                            >
+                              {sellerCell(id, data, source?.lane)}
                             </td>
                           );
                         })}
@@ -937,13 +1285,6 @@ export function BrandSellersClient() {
                 </NativeTable>
                 <Pagination state={pagedCompanies} label="satıcı" />
               </Selection.Provider>
-
-              <p className="text-xs text-(--color-muted)">
-                &ldquo;İlk görülme&rdquo; bir <em>gözlem</em> tarihidir, satışa başlama tarihi değil: satıcı
-                ondan önce de orada olabilir, taramalar arasındaki boşlukta fark edilmemiş olabilir. Bu yüzden
-                ≥ ile gösterilir. Piyasa sapması için her üründe satıcının dönem ortalaması kart PSF’siyle
-                karşılaştırılır. Geçerli PSF’si olan ürünlerin yüzde sapmaları eşit ağırlıkla ortalanır.
-              </p>
             </div>
           </Section>
         </>

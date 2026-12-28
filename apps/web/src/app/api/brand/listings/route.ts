@@ -57,6 +57,10 @@ const STATUS_LABELS: Record<BandEvaluation['status'], string> = {
 
 async function getHandler(request: Request) {
   const params = new URL(request.url).searchParams;
+  if (params.get('format') === 'xlsx') {
+    const { downloadListings } = await import('./listing-workbook');
+    return downloadListings(params, CSV_EXPORT_LIMIT);
+  }
   const appDb = getAppDb();
 
   const rawSort = params.get('sort');

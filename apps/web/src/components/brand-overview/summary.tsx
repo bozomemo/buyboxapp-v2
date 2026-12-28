@@ -27,6 +27,7 @@ import {
   type Card,
   type Detail,
 } from './details';
+import { BuyboxPrices } from './buybox-prices';
 import { Trend, Share } from './charts';
 import { Ranking, Comparison } from './comparison';
 import css from './overview.module.css';
@@ -49,7 +50,7 @@ const metricHelp: Record<string, string> = {
   'Satışta olmayan ürün':
     'Son kontrolde teklif bulunmayan veya stoğu tükenen kartlar. Henüz kontrol edilmeyenler sayılmaz.',
   'Ürün kartı':
-    'İlanlarım, eşleşmiş veya favori kartları kapsar. Her pazaryeri kartı ayrı sayılır. Takibi duraklatılan kartlar iki kapsamda da hariç tutulur.',
+    'İlanlarım, eşleşmiş veya favori kartları kapsar. Her pazaryeri kartı ayrı sayılır. Takibi duraklatılan kartlar tüm kapsamlarda hariç tutulur.',
 };
 
 function Metric({
@@ -336,10 +337,11 @@ export function Summary({ report, query, brand, market, focus }: Props) {
           {count(unobserved.length)} ürün için geçerli tarama yok. Satıcı ve stok bilgileri eksik olabilir. →
         </button>
       )}
+      {report.prices && <BuyboxPrices report={report.prices} query={query} show={show} />}
       <div className={css.pair}>
         <section className={css.box}>
           <header className={css.heading}>
-            <h2>Fiyat ihlalleri</h2>
+            <h2>{report.prices ? 'Alt ve üst sınır ihlalleri' : 'Fiyat ihlalleri'}</h2>
             <div className={css.tabs}>
               <button aria-pressed={!biggest} onClick={() => setBiggest(false)}>
                 En uzun süren

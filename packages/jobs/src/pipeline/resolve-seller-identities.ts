@@ -68,10 +68,11 @@ export async function resolveSellerIdentities(ctx: JobContext): Promise<JobResul
       ok += 1;
       continue;
     }
-    if (await resolveOneSeller(ctx, source, marketplaceCode, sellerRef, payload)) ok += 1;
-    else failed += 1;
+    const result = await resolveOneSeller(ctx, source, marketplaceCode, sellerRef, payload);
+    if (result === true) ok += 1;
+    if (result === false) failed += 1;
   }
 
   ctx.reportProgress({ done: sellerRefs.length, total: sellerRefs.length, currentItem: null });
-  return { itemsTotal: sellerRefs.length, itemsOk: ok, itemsFailed: failed };
+  return { itemsTotal: ok + failed, itemsOk: ok, itemsFailed: failed };
 }

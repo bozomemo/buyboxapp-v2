@@ -182,6 +182,39 @@ describe('SweepListedProducts (doc 07 §7.5, doc 17 §4.2)', () => {
     if (!result.ok) throw new Error('link failed in test setup');
   }
 
+  it('keeps favourites and linked cards on the normal pass while a zero-review single seller waits 24h', async () => {
+    for (const id of ['linked', 'fav', 'daily', 'unknown', 'many', 'none']) {
+      await seedProduct(id);
+      if (id !== 'unknown') await trackedProductsRepo.setTrackedProductRating(db.appDb, id, 0, null);
+    }
+    await linkAsBrandProduct('linked');
+    await trackedProductsRepo.setTrackedProductFavourite(db.appDb, 'fav', true, NOW);
+    const { source, calls } = fakeSource((ref) =>
+      ref.contentId === 'none'
+        ? []
+        : ref.contentId === 'many'
+          ? [offer(), offer({ sellerRef: 'b', rank: 2 })]
+          : [offer(), offer({ rank: 2 }), offer({ sellerRef: 'b', rank: 3, offeredStock: 0 })],
+    );
+    await runAll(source, NOW);
+    calls.length = 0;
+    await runAll(source, NOW + 86_399_999);
+    expect(calls.map((c) => c.contentId).sort()).toEqual(['fav', 'linked', 'many', 'none', 'unknown']);
+    expect(await trackedProductsRepo.cadenceCounts(db.appDb, 'trendyol', NOW + 86_399_999)).toEqual({
+      normal: 5,
+      daily: 1,
+      waiting: 1,
+    });
+    calls.length = 0;
+    await runAll(source, NOW + 86_400_000);
+    expect(calls.map((c) => c.contentId)).toContain('daily');
+    expect(await trackedProductsRepo.cadenceCounts(db.appDb, 'trendyol', NOW + 86_400_001)).toEqual({
+      normal: 5,
+      daily: 1,
+      waiting: 1,
+    });
+  });
+
   it('reads only the linked and favourite cards, never the rest of the catalogue', async () => {
     await seedProduct('t-linked');
     await seedProduct('t-favourite');

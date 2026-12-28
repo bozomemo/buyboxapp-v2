@@ -19,6 +19,7 @@ export async function queryListings(
   params: ListingParams,
   limit = 30,
   compare?: (a: ListingRow, b: ListingRow) => number,
+  exportLimit?: number,
 ) {
   const q = typeof params.q === 'string' ? params.q.trim() : '';
   const page = Math.max(1, Math.min(100000, Number.parseInt(params.page || '1', 10) || 1));
@@ -41,26 +42,26 @@ export async function queryListings(
     terms: (item: T) => (string | null | undefined)[],
     hydrate: (items: T[]) => Promise<ListingRow[]>,
   ) {
-    if (!filtered && !needle && !compare) {
+    if (!exportLimit && !filtered && !needle && !compare) {
       const remaining = limit - rows.length;
       const batch = await fetchBatch(Math.max(0, offset - total), remaining || 1);
       total += batch.total;
       if (remaining && batch.rows.length) rows.push(...(await hydrate(batch.rows)));
       return;
     }
-    for (let start = 0; ;) {
+    for (let start = 0; !exportLimit || total <= exportLimit;) {
       const batch = await fetchBatch(start, limit);
       const candidates = batch.rows.filter(
         (item) => !needle || terms(item).some((value) => foldSearch(value ?? '').includes(needle)),
       );
-      if (!filtered && !compare) {
+      if (!exportLimit && !filtered && !compare) {
         const slice = candidates.slice(Math.max(0, offset - total), Math.max(0, offset + limit - total));
         if (slice.length) rows.push(...(await hydrate(slice)));
         total += candidates.length;
       } else if (candidates.length) {
         for (const row of await hydrate(candidates)) {
           if (!matches(row, filters)) continue;
-          if (compare || (total >= offset && rows.length < limit)) rows.push(row);
+          if (exportLimit || compare || (total >= offset && rows.length < limit)) rows.push(row);
           total++;
         }
       }
@@ -88,7 +89,7 @@ export async function queryListings(
   // A sorted page is sliced only after all candidate batches have been compared.
   if (compare) rows.sort(compare);
   return {
-    rows: compare ? rows.slice(offset, offset + limit) : rows,
+    rows: compare && !exportLimit ? rows.slice(offset, offset + limit) : rows,
     total,
     q,
     filters,

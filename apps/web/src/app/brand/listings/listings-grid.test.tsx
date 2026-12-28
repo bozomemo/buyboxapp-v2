@@ -44,6 +44,8 @@ const row: ListingRow = {
   category: 'Kedi',
   brand: 'Acana',
   unitPrice: '—',
+  unitPriceKurus: null,
+  referencePriceKurus: '10000',
   referencePrice: '₺100,00',
   lanes: [
     {

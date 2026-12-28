@@ -15,7 +15,7 @@
  * them automatically.
  */
 import { NextResponse } from 'next/server';
-import { competitorSellersRepo, jobsRepo, newId, sellerIdentitiesRepo } from '@buybox/db';
+import { brandReportsRepo, competitorSellersRepo, jobsRepo, newId, sellerIdentitiesRepo } from '@buybox/db';
 import { DEFAULT_MAX_ATTEMPTS, RESOLVE_SELLER_IDENTITY_JOB } from '@buybox/jobs';
 import { getAppDb } from '@/lib/server/db';
 import { invalidBody, readJsonBody } from '@/lib/server/request-body';
@@ -77,6 +77,16 @@ async function postHandler(request: Request) {
     body.sellerRef,
   );
   if (!seller) return NextResponse.json({ error: 'Satıcı bulunamadı.' }, { status: 404 });
+
+  const state = (await brandReportsRepo.storefrontActivity(appDb)).get(
+    seller.marketplaceCode + '::' + seller.sellerRef,
+  );
+  if (state?.status !== 'active') {
+    return NextResponse.json(
+      { error: 'Güncel teklif doğrulanamadığı için kimlik sorgusu bekletildi.' },
+      { status: 409 },
+    );
+  }
 
   // One resolution per seller at a time, like every other on-demand job: a second press used to
   // queue a second job and read the same pages twice (2026-09-25).

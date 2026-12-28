@@ -105,20 +105,25 @@ describe('ResolveSellerIdentity', () => {
       addedAt: NOW,
       watchedBrandId: null,
     });
-    await trackedProductsRepo.insertTrackedProductObservations(db.appDb, [
-      {
-        id: newId(),
-        trackedProductId: id,
-        observedAt: atMs,
-        status: 'ok',
-        rank: 1,
-        sellerName: `Satıcı ${sellerRef}`,
-        sellerRef,
-        price: 10_000n,
-        finalPrice: 10_000n,
-        offeredStock: 5,
-      },
-    ]);
+    await trackedProductsRepo.recordTrackedProductLook(db.appDb, {
+      trackedProductId: id,
+      observedAt: atMs,
+      offersHash: newId(),
+      rows: [
+        {
+          id: newId(),
+          trackedProductId: id,
+          observedAt: atMs,
+          status: 'ok',
+          rank: 1,
+          sellerName: `Satıcı ${sellerRef}`,
+          sellerRef,
+          price: 10_000n,
+          finalPrice: 10_000n,
+          offeredStock: 5,
+        },
+      ],
+    });
     return id;
   }
 
@@ -292,15 +297,52 @@ describe('ResolveSellerIdentity', () => {
       expect(source.calls).toHaveLength(2);
     });
 
+    it('skips withdrawn storefronts in single and bulk requests, retaining their last offer', async () => {
+      await seedSeller();
+      const id = await seedSighting('first');
+      const source = fakeSource([snapshotFor(SELLER_REF)]);
+      await trackedProductsRepo.recordTrackedProductLook(db.appDb, {
+        trackedProductId: id,
+        observedAt: NOW,
+        offersHash: 'empty',
+        rows: [
+          {
+            id: newId(),
+            trackedProductId: id,
+            observedAt: NOW,
+            status: 'noOffers',
+            rank: null,
+            sellerRef: null,
+            sellerName: null,
+            price: null,
+            finalPrice: null,
+            offeredStock: null,
+          },
+        ],
+      });
+      expect(await resolveSellerIdentity(ctxFor(source, { sellerRef: SELLER_REF }))).toMatchObject({
+        itemsTotal: 0,
+        itemsFailed: 0,
+      });
+      expect(await resolveSellerIdentities(ctxFor(source, { sellerRefs: [SELLER_REF] }))).toMatchObject({
+        itemsTotal: 0,
+        itemsFailed: 0,
+      });
+      expect(source.calls).toHaveLength(0);
+      await seedSighting('second', SELLER_REF, NOW);
+      await resolveSellerIdentity(ctxFor(source, { sellerRef: SELLER_REF }));
+      expect(source.calls.map((c) => c.ref.contentId)).toEqual(['second']);
+    });
+
     it('says so, and asks for nothing, when the seller is on no tracked product', async () => {
       await seedSeller();
       const source = fakeSource([snapshotFor(SELLER_REF)]);
 
       const result = await resolveSellerIdentity(ctxFor(source, { sellerRef: SELLER_REF }));
 
-      expect(result).toMatchObject({ itemsOk: 0, itemsFailed: 1 });
+      expect(result).toMatchObject({ itemsTotal: 0, itemsFailed: 0 });
       expect(source.calls).toHaveLength(0);
-      expect(await eventCodes()).toContain('SellerIdentityNoProduct');
+      expect(await eventCodes()).not.toContain('SellerIdentityNoProduct');
     });
 
     it('ignores a sighting older than the lookback window', async () => {
@@ -309,7 +351,7 @@ describe('ResolveSellerIdentity', () => {
       const source = fakeSource([snapshotFor(SELLER_REF)]);
 
       const result = await resolveSellerIdentity(ctxFor(source, { sellerRef: SELLER_REF }));
-      expect(result.itemsFailed).toBe(1);
+      expect(result.itemsFailed).toBe(0);
       expect(source.calls).toHaveLength(0);
     });
   });
